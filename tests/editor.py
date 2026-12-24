@@ -159,12 +159,16 @@ s.send('press UP','press LEFT','run 350000','until _poll 1000000')
 s.symbol('x',15)
 s.send('release UP','release LEFT','run 350000','until _poll 1000000')
 s.key('RIGHT');s.symbol('x',16)
-# Guard a low stack band while the emulator runs file and UI operations.
+for _ in range(63): s.key('RIGHT')
+for _ in range(39): s.key('DOWN')
+s.symbol('x',79);s.symbol('y',39);s.symbol('left',64);s.symbol('top',30);s.snap('far-edge')
+# Guard a low stack band with the app pages mapped at a poll boundary.
+s.send('until _poll 1000000')
 guard=' '.join(['0xA5']*256)
 for addr in range(0xf000,0xf400,256): s.send(f'wb {addr:#x} {guard}')
 # Failed open and import preserve view/selection and the current map.
-load(s,'bad.ztme',5);s.key('ESC');s.symbol('x',16)
-load(s,'missing.ztme',5);s.key('ESC');s.symbol('x',16)
+load(s,'bad.ztme',5);s.key('ESC');s.symbol('x',79);s.symbol('y',39)
+load(s,'missing.ztme',5);s.key('ESC');s.symbol('x',79);s.symbol('y',39)
 menu(s,4);s.type('bad.ztm');s.key('ENTER');s.symbol('mode',5);s.key('ESC');s.symbol('dirty',0)
 # Literal foreground import and two paths with a deliberately colliding marker.
 s.key('TAB');menu(s,4);s.type('literal.ztm');s.key('ENTER',180_000_000);s.symbol('mode',0);s.symbol('dirty',1)
@@ -202,7 +206,7 @@ for name in ('in-view','scroll'):
     times=[s.records[i+1]['data']['elapsed_tstates'] for i,k in samples if k==name]
     assert max(times)<=(300_000 if name=='in-view' else 10_000_000),times
     print(f'Product 8bpp dense {name}: n={len(times)} max={max(times)} cycles')
-print('Wide 8bpp: moved map, malformed/missing controls, raw literal/collision/marker modes and override, cross-drive refusal and Save As rebase OK; 0xf000–0xf3ff guard untouched')
+print('Wide 8bpp: scrolled to (79,39), moved map, malformed/missing controls, raw literal/collision/marker modes and override, cross-drive refusal and Save As rebase OK; 0xf000–0xf3ff guard untouched')
 
 # High 4bpp indices and background-fill behavior on a five-cell map.
 vol=TF(base)
