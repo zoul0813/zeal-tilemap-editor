@@ -9,12 +9,21 @@ ZEAL TILEMAP EDITOR   /   ZealOS + Zeal Video Board
    This opens a two-layer demo. Start without an argument for a blank
    launcher, then press N for New or O to Open a native map.
 
-Arrows move and scroll. Space paints; Backspace erases one cell.
-Hold Space with arrows to paint a stroke. Tab changes layer, I samples a
-cell, and V shows only the active layer. F3 opens the tile picker;
-arrows and Page Up/Down navigate, Enter selects, Esc cancels. G toggles
-an optional grid. F5 shows the art in its exact palette; press Esc
-or another key to return. F1 shows help and F10 opens the map menu.
+Arrows move and scroll. P selects Pencil; E selects Eraser. Space applies
+that tool; hold it with arrows to stroke. Backspace erases just one cell.
+Tab changes the active layer; 1 toggles BG visibility and 2 toggles FG.
+You can see either, both, or neither. Showing/hiding a layer never edits
+the map. Paint, erase and I (sample tile) require a visible active layer.
+If BG is painted beneath fully opaque FG, hide FG to see the change.
+NO CHANGE means the cell already equals the result of the operation.
+
+F3 opens the tile browser. Arrows and Page Up/Down navigate; Enter picks,
+Esc cancels. Either returns to the same canvas position. From the canvas,
+Page Up/Down steps the brush; Home/End picks the first/last ID. G toggles
+the grid; F5 shows exact palette colors and respects layer visibility.
+F1 shows help. F10 opens the top menus: left/right switches menus, up/down
+selects, Enter acts and Esc closes. Raw import/export and BG fill are under
+EDIT; Relink Art is under TILES.
 
 N: Enter a .zts path, optional .ztp (blank searches beside the .zts;
    '-' forces the built-in palette), size, depth and 4bpp bank. Tab
@@ -24,8 +33,8 @@ F2: Save. A: Save As. Use .ztme for the editable two-layer file.
     are relative to the map. Moving the tree together keeps links.
 Q/Esc: Quit from the canvas; unsaved changes require confirmation.
 
-Background erase uses the visible fill tile (default 0). F10's
-Background Fill Tile sets it for future erases. Changing the fill
+Background erase uses the fill tile (default 0). EDIT > BACKGROUND FILL
+sets it for future erases. Changing the fill
 setting does not repaint existing cells. Foreground erase removes
 occupancy; painting any tile, including 0 or 255, occupies a cell.
 

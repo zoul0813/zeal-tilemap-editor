@@ -30,6 +30,14 @@ unmodified supplied ROM, installs only the ZIP entries to a private TF, and
 launches the bundled demo from ZShell. `mapcheck.c` checks the portable native
 codec and canonical-path routines with the host compiler inside ZDE.
 
+`suite.py` boots the shipping executable from private TF volumes via ZShell at
+both depths. It checks rendered pixels against known tile colors and independently
+computes every pixel of the full-capacity F5 view, exercises all four visibility
+masks, reads actual saved IDs and occupancy, checks cancellation/frame identity,
+and measures dispatch-to-poll time and guard integrity. The rapid-key control
+queues a horizontal and vertical make together. Short stamps separate Space make
+and break without moving; held strokes move before break and check the next move.
+
 ## Keyboard platform observation
 
 The tested PS/2 path delivers Space make and break but delivers only the
@@ -59,3 +67,14 @@ the installed ZealOS ROM built from `df2a2759cc7dc6c6debe999a23281cd1656bdf0e`;
 physical hardware was not tested. See the pending ordinary-release branch
 `_release_char_resume` in ZealOS `target/zeal8bit/keyboard/ps2.asm` for the
 suspected cause. No dependency source was changed.
+
+A zero-gap `tap SPACE` can stamp correctly yet omit the break in the raw
+bytes returned to the app on this emulator/ROM combination. A post-read trace
+on a full UI build saw `20` (the make) and no additional bytes across a
+~0.3M-cycle sample; replaying with distinct make and break clears the stroke.
+A missing break can leave an armed stroke until the next mode/layer/tool/visibility
+change or a Space break. An all-tap baseline script also missed a movement tap;
+its exact timing is preserved separately from the stable control. Neither is a
+verified explanation of the original hardware symptom. Use distinct press and
+release for deterministic headless keyboard tests. No firmware changes are needed
+for the supported TF workflow; hardware acceptance remains separate.

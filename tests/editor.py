@@ -84,8 +84,7 @@ s.key('SPACE');s.key('RIGHT');s.key('TAB');s.key('SPACE');s.snap('paint')
 s.key('A');s.type('yard.ztme');s.key('ENTER',100_000_000);s.symbol('dirty',0);s.symbol('mode',0);s.snap('saved')
 s.key('O');s.type('yard.ztme');s.key('ENTER',180_000_000);s.symbol('mode',0);s.symbol('dirty',0)
 s.symbol('document',1,0,0,0,0,0)
-s.key('F10')
-for _ in range(5): s.key('DOWN')
+s.key('F10');s.key('RIGHT');s.key('DOWN')
 s.key('ENTER');s.symbol('mode',2);s.key('ENTER',100_000_000);s.symbol('mode',5);s.key('ENTER')
 s.send('tap Q','run 4000000');s.snap('shell')
 v=s.run()
@@ -98,7 +97,8 @@ print('Rocket 4bpp 3x2: shell → new → paint both layers → save → reopen 
 
 def menu(s,i):
     s.key('F10')
-    for _ in range(i): s.key('DOWN')
+    s.key('RIGHT') # EDIT: import, export, background fill
+    for _ in range(i-4): s.key('DOWN')
     s.key('ENTER')
 
 
@@ -217,7 +217,9 @@ s.key('RIGHT');s.key('I');s.symbol('brush',255,0);s.key('RIGHT');s.key('I');s.sy
 s.key('RIGHT');s.key('I');s.symbol('brush',255,1)
 menu(s,6)
 for _ in range(3): s.key('PAGE_DOWN')
-s.key('DOWN');s.key('DOWN');s.key('ENTER');s.symbol('info',5,1,4,0,0,2,255,1)
+for _ in range(7): s.key('DOWN')
+for _ in range(15): s.key('RIGHT')
+s.key('ENTER');s.symbol('info',5,1,4,0,0,2,255,1)
 for _ in range(3): s.key('LEFT')
 s.key('BACKSPACE');s.symbol('held',0)
 for _ in range(3): s.key('RIGHT')
@@ -241,7 +243,7 @@ new=native(80,40,8,256,0,art8,b'','wide.zts',bg=bytes((i*17)&255 for i in range(
 vol.write(0,'big.ztme',new)
 while vol.u16(vol.base+4)>3:
     vol.alloc()
-s=Scenario('disk-full',vol);s.boot();load(s,'big.ztme');s.key('SPACE');s.symbol('dirty',1)
+s=Scenario('disk-full',vol);s.boot();load(s,'big.ztme');s.key('PAGE_DOWN');s.key('SPACE');s.symbol('dirty',1)
 s.key('A');s.clear()
 s.type('keep.ztme');s.key('ENTER');s.symbol('mode',7);s.key('Y',220_000_000);s.symbol('mode',5);s.symbol('dirty',1)
 s.snap('recover');s.key('ESC');end(s,True)

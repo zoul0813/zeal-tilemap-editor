@@ -10,10 +10,13 @@ with one file per layer. [TF setup, controls and save recovery](docs/QUICKSTART.
 ## Workflow
 
 Start with the included `demo.ztme`, or press **N** and pick a raw tileset to
-create a map. Edit with arrows, Space and Backspace; **Tab** switches layers,
-**I** samples a tile, and **F3** opens the paged picker. **F2** saves both
-layers as one map. **A** saves to another path. Use the **F10** map menu for
-raw import/export, relinking, background fill, grid and active-layer view.
+create a map. Move with arrows; **P** selects Pencil, **E** selects Eraser,
+**Space** applies the selected tool (hold it while moving for a stroke),
+and **Backspace** erases one cell. **Tab** changes the active layer,
+**1** toggles BG, and **2** toggles FG. **I** samples the active visible cell.
+Use **F3** to browse thumbnails or **Page Up/Down** to step the brush from
+canvas. **F2** saves both layers; **A** saves to another path. **F10** opens
+the top menus. Left/right switch tabs and up/down select a command.
 **F5** presents the exact palette; normal editing reserves six on-screen UI
 colors and maps conflicting *display* colors to nearby palette entries.
 
@@ -33,6 +36,7 @@ From a clean checkout, use the stock Zeal development environment:
 zde --no-tty cmake
 zde --no-tty exec sh -ec 'cc -std=c99 -Wall -Wextra -Werror -Isrc src/map.c src/paths.c tests/mapcheck.c -o /tmp/mapcheck && /tmp/mapcheck'
 python3 tests/editor.py --rocket /path/to/pinned/zeal-sprite-editor/examples
+python3 tests/suite.py
 python3 tools/package.py zeal-tilemap-editor-tf.zip
 python3 tests/packagecheck.py zeal-tilemap-editor-tf.zip
 ```
@@ -54,3 +58,21 @@ for absent foreground cells, regardless of tileset size, and warns when a
 painted tile matches it. Import defaults to literal IDs. Raw output rejects
 IDs above 255; native 4bpp preserves all 512. Paths are map-relative on the
 asset drive. The product is not tied to a specific game or level format.
+
+## Suite UI decision (LAB-78, approved plan revision 1)
+
+David asked for the sprite editor’s top-menu placement and keyboard idioms,
+accessible brush selection and independent layer visibility. The tilemap
+editor shares its dark/mint/gold palette, top tabs, F10 menu navigation and
+F3 16×8 paged thumbnail browser. The side panel replaces sprite ink swatches
+with a brush and explicit active/visible layer indicators. The browser uses
+raw zero-based tile IDs instead of sprite ordinals; Tab changes layer instead
+of swatch focus. View replaces Palette because the tilemap editor does not
+edit palette data. There is no mouse or pixel-tool parity requirement.
+
+The composite starts with both layers visible on each successful load.
+Visibility does not alter map bytes or dirty state. Paint, erase and pick
+are blocked on a hidden active layer. A changed BG tile fully covered by
+visible FG gets `BG UNDER FG`; partially transparent foreground still lets
+BG pixels show through. An identical stamp is `NO CHANGE`, not a mutation.
+The browser and canceled forms preserve cursor, scroll and layer state.

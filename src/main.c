@@ -14,7 +14,10 @@ enum { EDIT, PICKER, FORM, EXACT, MENU, NOTICE, HELP, CONFIRM };
 #define H info.height
 static u8 pixels[256];
 static const u8 *bank_colors;
-u8 x,y,left,top,layer,solo,mode,held,grid;
+u8 x,y,left,top,layer,mode,held,grid;
+u8 visible=3,tool;
+static u8 feedback;
+enum { CELL_INFO, UNCHANGED, HIDDEN, UNDER_FG };
 u16 brush,pick;
 static u8 running=1,show_pos;
 static u16 limit(void) { return info.count; }
@@ -33,15 +36,15 @@ static void compose8(void) __naked {
         exx
         ld de,#_pixels
         ld bc,#_remap
-        xor a
+        ld a,#64
     ztme_8_loop:
         .db 0x08 ; EX AF, AF alternate
+        .rept 4
         exx
         ld a,(hl)
         or a
-        jr nz,ztme_8_opaque
+        jr nz,.+3
         ld a,(de)
-    ztme_8_opaque:
         inc hl
         inc de
         exx
@@ -51,9 +54,10 @@ static void compose8(void) __naked {
         ld a,(hl)
         ld (de),a
         inc de
+        .endm
         .db 0x08 ; EX AF, AF alternate
         dec a
-        jr nz,ztme_8_loop
+        jp nz,ztme_8_loop
         ret
     __endasm;
 }
@@ -65,9 +69,10 @@ static void compose4(void) __naked {
         exx
         ld de,#_pixels
         ld bc,(_bank_colors)
-        ld a,#128
+        ld a,#32
     ztme_4_loop:
         .db 0x08 ; EX AF, AF alternate
+        .rept 4
         exx
         ld a,(hl)
         inc hl
@@ -77,9 +82,8 @@ static void compose4(void) __naked {
         ld b,a
         ld a,c
         and #0xf0
-        jr nz,ztme_4_high
+        jr nz,.+3
         ld a,b
-    ztme_4_high:
         rrca
         rrca
         rrca
@@ -95,10 +99,9 @@ static void compose4(void) __naked {
         exx
         ld a,c
         and #15
-        jr nz,ztme_4_low
+        jr nz,.+5
         ld a,b
         and #15
-    ztme_4_low:
         exx
         ld l,a
         ld h,#0
@@ -106,9 +109,10 @@ static void compose4(void) __naked {
         ld a,(hl)
         ld (de),a
         inc de
+        .endm
         .db 0x08 ; EX AF, AF alternate
         dec a
-        jr nz,ztme_4_loop
+        jp nz,ztme_4_loop
         ret
     __endasm;
 }
@@ -133,16 +137,16 @@ static void cell(u8 cx,u8 cy) {
     u8 py=16+(cy-top)*16;
     u8 present=document.occupied[n>>3]&(1u<<(n&7));
     u8 cursor=mode==EDIT && x==cx && y==cy;
-    if (solo && layer) {
-        if (present) thumb(tile(1,n),px,py,cursor,grid && mode==EDIT);
+    if (!(visible&1)) {
+        if ((visible&2) && present) thumb(tile(1,n),px,py,cursor,grid && mode==EDIT);
         else {
-            memset(pixels,BASE,256);
+            memset(pixels,mode==EXACT ? 0 : BASE,256);
             if (cursor || (grid && mode==EDIT)) outline(cursor ? CURSOR : EDGE);
             blit(px,py,pixels);
         }
         return;
     }
-    if (!present || solo) {
+    if (!present || !(visible&2)) {
         thumb(tile(0,n),px,py,cursor,grid && mode==EDIT);
         return;
     }
@@ -153,21 +157,59 @@ static void cell(u8 cx,u8 cy) {
     blit(px,py,pixels);
 }
 static void coords(void) {
-    num(15,180,x,PANEL); num(40,180,y,PANEL);
-    num(95,180,left,PANEL); num(115,180,top,PANEL);
-    text(225,180,dirty ? "*" : " ",CURSOR,PANEL);
+    num(161,193,x,PANEL);num(188,193,y,PANEL);
+    text(88,193,dirty ? "*" : " ",CURSOR,PANEL);
+}
+static void cell_feedback(void) {
+    u16 n=(u16)y*W+x;
+    rect(0,184,160,8,PANEL);
+    if (feedback==UNCHANGED) text(4,185,"NO CHANGE",ACCENT,PANEL);
+    else if (feedback==HIDDEN) text(4,185,layer ? "FG HIDDEN" : "BG HIDDEN",CURSOR,PANEL);
+    else if (feedback==UNDER_FG) text(4,185,"BG UNDER FG",CURSOR,PANEL);
+    else if (layer && !map_bit(document.occupied,n)) text(4,185,"FG EMPTY",INK,PANEL);
+    else { text(4,185,layer ? "FG ID" : "BG ID",INK,PANEL);num(34,185,tile(layer,n),PANEL); }
+}
+static void brush_panel(void) {
+    if (art_ready) thumb(brush,263,32,0,0);
+    num(298,38,brush,PANEL);
 }
 static void side(void) {
     rect(256,16,64,160,PANEL);
-    text(263,23,"TILE",ACCENT,PANEL);
-    thumb(brush,264,34,0,0);
-    num(284,39,brush,PANEL);
-    text(263,64,"LAYER",ACCENT,PANEL);
-    text(263,75,layer ? "FOREGROUND" : "BACKGROUND",INK,PANEL);
-    text(263,95,"VIEW",ACCENT,PANEL);
-    text(263,106,solo ? "ACTIVE ONLY" : "COMPOSITE",INK,PANEL);
-    text(263,130,depth==4 ? "4BPP" : "8BPP",ACCENT,PANEL);
-    num(263,142,W,PANEL); text(280,142,"X",INK,PANEL); num(287,142,H,PANEL);
+    text(263,23,"BRUSH",ACCENT,PANEL);
+    text(282,38,"ID",INK,PANEL);brush_panel();
+    text(263,54,"F3 TILES",INK,PANEL);
+    text(263,66,"PGUP/DN",INK,PANEL);
+    text(263,83,layer ? "ACTIVE FG" : "ACTIVE BG",CURSOR,PANEL);
+    text(263,99,layer ? " " : "*",CURSOR,PANEL);
+    text(270,99,visible&1 ? "BG ON  1" : "BG OFF 1",INK,PANEL);
+    text(263,113,layer ? "*" : " ",CURSOR,PANEL);
+    text(270,113,visible&2 ? "FG ON  2" : "FG OFF 2",INK,PANEL);
+    text(263,132,"TAB LAYER",ACCENT,PANEL);
+}
+static const char *const tabs[]={"FILE","EDIT","TOOLS","TILES","VIEW","HELP"};
+static void tab(u8 i,u8 active) {
+    u16 px=26+45*i;
+    u8 paper=active ? ACCENT : PANEL;
+    rect(px,0,36,11,paper);
+    text(px+2,3,tabs[i],active ? BASE : INK,paper);
+}
+static void bar(void) {
+    rect(0,0,320,16,PANEL);
+    text(2,3,"ZTME",ACCENT,PANEL);
+    for (u8 i=0;i<6;++i) tab(i,0);
+    text(279,3,!loaded ? "- BPP" : depth==4 ? "4 BPP" : "8 BPP",ACCENT,PANEL);
+}
+static void status(void) {
+    rect(0,192,320,8,PANEL);
+    if (loaded) {
+        const char *base=strrchr(map_name,'/');
+        char short_name[17];
+        strncpy(short_name,base ? base+1 : "UNTITLED",16);short_name[16]=0;
+        text(4,193,short_name,INK,PANEL);
+        text(101,193,tool ? "ERASER" : "PENCIL",CURSOR,PANEL);
+        text(151,193,"X",INK,PANEL);text(178,193,"Y",INK,PANEL);coords();
+    }
+    text(268,193,"F1 HELP",ACCENT,PANEL);
 }
 static void canvas(void) {
     if (!loaded) return;
@@ -175,40 +217,39 @@ static void canvas(void) {
         for (u8 cx=left;cx<W && cx<left+VW;++cx) cell(cx,cy);
 }
 static void redraw(void) {
-    rect(0,0,320,200,mode==EXACT ? 0 : BASE);
+    u8 paper=mode==EXACT ? 0 : BASE;
+    u16 right=loaded ? (u16)(W-left<VW ? W-left : VW)*16 : 0;
+    u8 bottom=loaded ? (H-top<VH ? H-top : VH)*16 : 0;
+    if (right<256) rect(right,16,256-right,160,paper);
+    if (bottom<160 && right) rect(0,16+bottom,right,160-bottom,paper);
+    if (mode==EXACT) {
+        rect(0,0,320,16,paper);rect(256,16,64,160,paper);rect(0,176,320,24,paper);
+    } else if (!loaded) rect(256,16,64,160,paper);
     bank_colors=remap+(u16)info.bank*16;
     canvas();
     if (mode==EXACT) return;
-    rect(0,0,320,16,PANEL);
-    text(4,5,"ZEAL TILEMAP EDITOR",ACCENT,PANEL);
-    text(209,5,"F1 HELP  F10 MENU",INK,PANEL);
+    bar();
     if (loaded) side();
     else {
         text(18,44,"N: NEW MAP   O: OPEN MAP",INK,BASE);
         text(18,59,"LINK ART FROM ZEAL SPRITE EDITOR",ACCENT,BASE);
     }
-    rect(0,176,320,24,PANEL);
-    if (loaded) {
-        text(4,180,"X    Y    SCROLL",INK,PANEL);
-        const char *base=strrchr(map_name,'/');
-        char short_name[17];
-        strncpy(short_name,base ? base+1 : "UNTITLED",16);short_name[16]=0;
-        text(141,180,short_name,INK,PANEL);
-        coords();
-    }
-    text(4,191,"N NEW  O OPEN  F2 SAVE  A SAVE AS  F3 TILES  TAB LAYER  F5 ART",INK,PANEL);
+    rect(0,176,320,16,PANEL);
+    text(4,177,"SPACE APPLY   BKSP ERASE   F10 MENU",INK,PANEL);
+    if (loaded) cell_feedback();
+    status();
 }
 
-enum { NEW, OPEN, SAVE_AS, RELINK, IMPORT, EXPORT, FILL, ACTIVE, GRID, QUIT };
-static const char *menu_items[]={"NEW MAP","OPEN MAP","SAVE AS","RELINK ART","IMPORT RAW LAYER",
-    "EXPORT RAW PAIR","BACKGROUND FILL TILE","TOGGLE ACTIVE-ONLY VIEW","TOGGLE GRID","QUIT"};
+enum { NEW, OPEN, SAVE_AS, RELINK, IMPORT, EXPORT, FILL, SHOW_BG, GRID, QUIT, SHOW_FG, SAVE, PEN, ERASE, SAMPLE, BROWSE, COLORS, GUIDE };
+static const char *const menu_items[]={"NEW MAP","OPEN MAP","SAVE AS","RELINK ART","IMPORT RAW LAYER",
+    "EXPORT RAW PAIR","BACKGROUND FILL","SHOW BG","GRID","QUIT", "SHOW FG","SAVE","PENCIL","ERASER","PICK","BROWSE","EXACT PALETTE","HELP"};
 static const char *new_labels[]={"TILESET .ZTS","PALETTE .ZTP - BLANK AUTO / - DEFAULT","WIDTH 1-80","HEIGHT 1-40","BPP 4 OR 8","BANK 0-15 (4BPP ONLY)"};
 static const char *open_labels[]={"MAP .ZTME","RELINK TILESET .ZTS - OPTIONAL","RELINK PALETTE .ZTP - BLANK AUTO / - DEFAULT"};
 static const char *raw_import[]={"LAYER .ZTM","FOREGROUND EMPTY BYTE - BLANK LITERAL"};
 static const char *raw_export[]={"NEW BACKGROUND .ZTM","NEW FOREGROUND .ZTM","FOREGROUND EMPTY BYTE - DEFAULT 255"};
 static const char *save_labels[]={"MAP .ZTME"};
 static const char *relink_labels[]={"TILESET .ZTS","PALETTE .ZTP - BLANK AUTO / - DEFAULT"};
-static u8 action,field,choice,picking_fill,shift,ctrl,question;
+static u8 action,field,choice,menu_tab,picking_fill,shift,ctrl,question;
 static char form_paths[3][MAP_PATH], values[4][4];
 static const char *message;
 static u8 notice_to_form;
@@ -286,30 +327,56 @@ static void begin_action(void) {
     else if (action==SAVE_AS && map_name[0]) strcpy(form_paths[0],map_name);
     form();
 }
-static void picker(void) {
-    u16 start=(pick/160)*160;
-    rect(0,16,256,160,BASE);
-    for (u16 i=start;i<start+160 && i<limit();++i) {
-        u8 j=i-start;
-        thumb(i,(j&15)*16,16+(j>>4)*16,i==pick,0);
-    }
-    rect(0,191,320,8,PANEL);
-    text(4,191,picking_fill ? "BACKGROUND FILL: ARROWS / PAGE / ENTER / ESC" :
-                              "TILE PICKER: ARROWS / PAGE / ENTER / ESC",INK,PANEL);
-    num(263,157,pick,PANEL);
+static void frame(u16 x,u8 y,u8 w,u8 h,u8 c) {
+    rect(x,y,w,1,c);rect(x,y+h-1,w,1,c);
+    rect(x,y+1,1,h-2,c);rect(x+w-1,y+1,1,h-2,c);
 }
+static void border(u16 id,u8 active) {
+    u8 j=id%128;
+    frame((u16)(j&15)*20,18+(j>>4)*20,20,20,active ? ACCENT : BASE);
+}
+static void picker_header(void) {
+    rect(0,0,320,16,PANEL);
+    text(3,4,picking_fill ? "TILES / BG FILL" : "TILES / BRUSH",ACCENT,PANEL);
+    text(125,4,"ID",INK,PANEL);num(140,4,pick,PANEL);
+    text(170,4,"COUNT",INK,PANEL);num(200,4,limit(),PANEL);
+    text(230,4,"PAGE",INK,PANEL);num(256,4,pick/128+1,PANEL);
+}
+static void picker(void) {
+    u16 start=(pick/128)*128;
+    rect(0,16,320,168,BASE);
+    for (u16 i=start;i<start+128 && i<limit();++i) {
+        u8 j=i-start;
+        thumb(i,2+(u16)(j&15)*20,20+(j>>4)*20,0,0);
+    }
+    border(pick,1);picker_header();
+    rect(0,184,320,16,PANEL);
+    text(4,187,"ARROWS MOVE   PGUP/DN PAGE   ENTER APPLY   ESC CANCEL",INK,PANEL);
+}
+static void help(void);
 static void start_action(u8 a) {
-    if (mode!=EDIT) restore();
     held=0;action=a;
     if ((a==NEW || a==OPEN || a==QUIT) && dirty) confirm(DISCARD_DOC,"DISCARD UNSAVED MAP CHANGES?");
     else if (a==NEW || a==OPEN || a==QUIT) begin_action();
+    else if (a==GUIDE) { mode=HELP;help(); }
     else if (!loaded) notice("NEW OR OPEN A MAP FIRST",0,0);
-    else if (a==ACTIVE) { solo^=1;redraw(); }
+    else if (a==SHOW_BG || a==SHOW_FG) { visible^=a==SHOW_BG ? 1 : 2;feedback=0;redraw(); }
     else if (a==GRID) { grid^=1;redraw(); }
-    else if (a==FILL) {
+    else if (a==PEN || a==ERASE) { tool=a==ERASE;feedback=0;status();cell_feedback(); }
+    else if (a==COLORS) { mode=EXACT;screen_palette(1);redraw(); }
+    else if (a==SAMPLE) {
+        u16 n=(u16)y*W+x;
+        feedback=0;
+        if (!(visible&(1<<layer))) feedback=HIDDEN;
+        else if (!layer || map_bit(document.occupied,n)) { brush=tile(layer,n);brush_panel(); }
+        cell_feedback();
+    } else if (a==SAVE && map_name[0]) {
+        const char *e=files_save(map_name);
+        if (e) notice(e,0,0);else coords();
+    } else if (a==FILL || a==BROWSE) {
         if (!art_ready) { notice("RELINK ART BEFORE PICKING A TILE",0,0);return; }
-        mode=PICKER;pick=info.fill;picking_fill=1;picker();
-    } else begin_action();
+        mode=PICKER;picking_fill=a==FILL;pick=picking_fill ? info.fill : brush;picker();
+    } else { if (a==SAVE) action=SAVE_AS;begin_action(); }
 }
 static int number(const char *v) {
     int n=0;
@@ -350,23 +417,48 @@ static void apply_form(u8 yes) {
         }
     }
     if (e) { notice(e,1,pos);return; }
-    if (action==NEW || action==OPEN) { x=y=left=top=brush=layer=solo=0; }
+    if (action==NEW || action==OPEN) { x=y=left=top=brush=layer=feedback=0;visible=3; }
     if (action==RELINK && brush>=limit()) brush=0;
     restore();
     if (action==EXPORT) notice("EXPORTED BOTH RAW LAYERS",0,0);
 }
+static const u8 offsets[]={0,5,8,11,13,17,18};
+static const u8 commands[]={NEW,OPEN,SAVE,SAVE_AS,QUIT,IMPORT,EXPORT,FILL,PEN,ERASE,SAMPLE,
+                            BROWSE,RELINK,SHOW_BG,SHOW_FG,GRID,COLORS,GUIDE};
+static const char *const shortcuts[]={"N","O","F2","A","Q","","","","P","E","I","F3","","1","2","G","F5","F1"};
+static u16 menu_x(void) { return menu_tab>=4 ? 156 : 26+45*menu_tab; }
+static void menu_row(u8 i) {
+    u16 px=menu_x();u8 py=12+12*(i-offsets[menu_tab]);
+    u8 a=commands[i],paper=i==choice ? ACCENT : EDGE;
+    u8 ink=i==choice ? BASE : INK;
+    rect(px,py,164,12,paper);rect(px,py,164,1,i==choice ? INK : PANEL);
+    if ((a==SHOW_BG && (visible&1)) || (a==SHOW_FG && (visible&2)) ||
+        (a==GRID && grid) || (a==PEN && !tool) || (a==ERASE && tool))
+        text(px+3,py+3,"*",ink,paper);
+    text(px+11,py+3,menu_items[a],ink,paper);
+    text(px+147,py+3,shortcuts[i],ink,paper);
+}
 static void menu(void) {
-    panel(17,158,"MAP MENU");
-    for (u8 i=0;i<sizeof(menu_items)/sizeof(*menu_items);++i)
-        text(16,35+i*11,menu_items[i],choice==i ? CURSOR : INK,PANEL);
-    text(16,156,"ARROWS   ENTER SELECT   ESC CANCEL",ACCENT,PANEL);
+    tab(menu_tab,1);
+    for (u8 i=offsets[menu_tab];i<offsets[menu_tab+1];++i) menu_row(i);
+}
+static void menu_restore(void) {
+    u16 px=menu_x(),end=px+164;
+    u8 stop=12+12*(offsets[menu_tab+1]-offsets[menu_tab]);
+    mode=EDIT;tab(menu_tab,0);
+    rect(px,12,164,4,PANEL);
+    rect(px,16,164,stop-16,BASE);
+    if (!loaded) { redraw();return; }
+    if (end>256) side();
+    for (u8 cy=top;cy<H && 16+(cy-top)*16<stop;++cy)
+        for (u8 cx=left+px/16;cx<W && cx<left+VW && (u16)(cx-left)*16<end;++cx) cell(cx,cy);
 }
 static void help(void) {
     panel(17,158,"KEYS");
     text(16,39,"ARROWS MOVE AND SCROLL - SPACE PAINT",INK,PANEL);
     text(16,52,"BACKSPACE ERASE - HOLD SPACE WITH ARROWS",INK,PANEL);
-    text(16,65,"TAB LAYER - I SAMPLE TILE - V ACTIVE ONLY",INK,PANEL);
-    text(16,78,"F3 TILE PICKER - PGUP/PGDN CHANGE PAGE",INK,PANEL);
+    text(16,65,"TAB LAYER - I SAMPLE TILE - 1 BG / 2 FG",INK,PANEL);
+    text(16,78,"F3 TILES - PGUP/DN BRUSH - P PEN / E ERASE",INK,PANEL);
     text(16,91,"F5 EXACT PALETTE - G GRID - F10 MAP MENU",INK,PANEL);
     text(16,104,"N NEW - O OPEN - F2 SAVE - A SAVE AS",INK,PANEL);
     text(16,117,"FILL TILE CHANGES FUTURE BACKGROUND ERASES",INK,PANEL);
@@ -375,8 +467,19 @@ static void help(void) {
 }
 static void paint_cell(u8 op) {
     u16 n=(u16)y*W+x;
-    map_paint(&document,layer,n,op==1 ? brush : layer ? 0 : info.fill,op==1);
-    dirty=1;
+    u16 id=op==1 ? brush : layer ? 0 : info.fill;
+    u8 present=!layer || map_bit(document.occupied,n);
+    if (!(visible&(1<<layer))) { feedback=HIDDEN;return; }
+    if ((layer && op==2) ? !present : present && tile(layer,n)==id) { feedback=UNCHANGED;return; }
+    map_paint(&document,layer,n,id,op==1);
+    dirty=1;feedback=CELL_INFO;
+    if (!layer && (visible&2) && map_bit(document.occupied,n)) {
+        read_tile(tile(1,n),fg);
+        u16 count=depth==8 ? 256 : 128;
+        u8 opaque=1;
+        for (u16 j=0;j<count;++j) if (!fg[j] || (depth==4 && (!(fg[j]&15) || !(fg[j]&240)))) { opaque=0;break; }
+        if (opaque) feedback=UNDER_FG;
+    }
 }
 void dispatch_key(u8 k) {
     int dx=(k==KB_RIGHT_ARROW)-(k==KB_LEFT_ARROW);
@@ -423,9 +526,15 @@ void dispatch_key(u8 k) {
     if (mode==EXACT) { screen_palette(0);restore();return; }
     if (mode==HELP) { if (k==KB_ESC || k==KB_F1 || k=='\n') restore();return; }
     if (mode==MENU) {
-        if (k==KB_ESC || k==KB_F10) restore();
-        else if (k=='\n') start_action(choice);
-        else if (dy) { choice=(choice+10+dy)%10;menu(); }
+        if (k==KB_ESC || k==KB_F10) menu_restore();
+        else if (k=='\n') { u8 a=commands[choice];menu_restore();start_action(a); }
+        else if (dx) { menu_restore();menu_tab=(menu_tab+6+dx)%6;choice=offsets[menu_tab];mode=MENU;menu(); }
+        else if (dy) {
+            u8 old=choice,first=offsets[menu_tab],last=offsets[menu_tab+1]-1;
+            if (dy>0) choice=choice==last ? first : choice+1;
+            else choice=choice==first ? last : choice-1;
+            menu_row(old);menu_row(choice);
+        }
         return;
     }
     if (mode==PICKER) {
@@ -436,34 +545,23 @@ void dispatch_key(u8 k) {
             }
             restore();return;
         }
-        int n=pick+dx+16*dy+(k==KB_PG_DOWN ? 160 : k==KB_PG_UP ? -160 : 0);
+        int n=pick+dx+16*dy+(k==KB_PG_DOWN ? 128 : k==KB_PG_UP ? -128 : 0);
         if (n<0) n=0;
         if (n>=limit()) n=limit()-1;
         if (n!=pick) {
-            u16 old=pick;
-            pick=n;
-            if (old/160!=pick/160) picker();
-            else {
-                u8 a=old%160,b=pick%160;
-                thumb(old,(a&15)*16,16+(a>>4)*16,0,0);
-                thumb(pick,(b&15)*16,16+(b>>4)*16,1,0);
-                num(263,157,pick,PANEL);
-            }
+            u16 old=pick;pick=n;
+            if (old/128!=pick/128) picker();
+            else { border(old,0);border(pick,1);num(140,4,pick,PANEL); }
         }
         return;
     }
     if (k=='n') { start_action(NEW);return; }
     if (k=='o') { start_action(OPEN);return; }
     if (k=='q' || k==KB_ESC) { start_action(QUIT);return; }
-    if (k==KB_F10) { held=0;choice=0;mode=MENU;menu();return; }
-    if (k==KB_F1) { held=0;mode=HELP;help();return; }
+    if (k==KB_F10) { held=0;menu_tab=choice=0;mode=MENU;menu();return; }
+    if (k==KB_F1) { start_action(GUIDE);return; }
     if (!loaded) return;
-    if (k=='a' || (k==KB_F2 && !map_name[0])) { start_action(SAVE_AS);return; }
-    if (k==KB_F2) {
-        const char *e=files_save(map_name);
-        if (e) notice(e,0,0);else coords();
-        return;
-    }
+    if (k=='a' || k==KB_F2) { start_action(k=='a' ? SAVE_AS : SAVE);return; }
     if (dx || dy) {
         int nx=x+dx,ny=y+dy;
         if (nx<0 || nx>=W || ny<0 || ny>=H) return;
@@ -473,25 +571,29 @@ void dispatch_key(u8 k) {
         if (x==left+VW) ++left;
         if (y<top) top=y;
         if (y==top+VH) ++top;
+        feedback=0;
         if (held) paint_cell(held);
-        if (left!=ol || top!=ot) { canvas();coords(); }
-        else {
-            cell(ox,oy);cell(x,y);
-            if (dx) num(15,180,x,PANEL);
-            if (dy) num(40,180,y,PANEL);
-            if (held) text(225,180,"*",CURSOR,PANEL);
-        }
+        if (left!=ol || top!=ot) canvas();
+        else { cell(ox,oy);cell(x,y); }
+        coords();cell_feedback();
     } else if (k==' ' || k=='\b') {
-        held=k==' ';
-        paint_cell(held ? 1 : 2);cell(x,y);text(225,180,"*",CURSOR,PANEL);
-    } else if (k=='\t') { layer^=1;if (solo) redraw();else side(); }
-    else if (k=='v') start_action(ACTIVE);
+        u8 op=k=='\b' || tool ? 2 : 1;
+        held=k==' ' && (visible&(1<<layer)) ? op : 0;
+        paint_cell(op);cell(x,y);coords();cell_feedback();
+    } else if (k=='\t') { held=feedback=0;layer^=1;side();cell_feedback(); }
+    else if (k=='1' || k=='2') start_action(k=='1' ? SHOW_BG : SHOW_FG);
+    else if (k=='p' || k=='e' || k=='i') start_action(k=='p' ? PEN : k=='e' ? ERASE : SAMPLE);
     else if (k=='g') start_action(GRID);
-    else if (k=='i') {
-        u16 n=(u16)y*W+x;
-        if (!layer || map_bit(document.occupied,n)) { brush=tile(layer,n);side(); }
-    } else if (k==KB_F3 && art_ready) { mode=PICKER;pick=brush;held=0;picking_fill=0;picker(); }
-    else if (k==KB_F5) { mode=EXACT;held=0;screen_palette(1);redraw(); }
+    else if (k==KB_F3 || k==KB_F5) start_action(k==KB_F3 ? BROWSE : COLORS);
+    else if (k==KB_PG_UP || k==KB_PG_DOWN || k==KB_HOME || k==KB_END) {
+        held=0;
+        if (!limit()) return;
+        if (k==KB_HOME) brush=0;
+        else if (k==KB_END) brush=limit()-1;
+        else if (k==KB_PG_UP && brush) --brush;
+        else if (k==KB_PG_DOWN && brush+1<limit()) ++brush;
+        brush_panel();
+    }
 }
 void poll(void) {
     static u8 released;
