@@ -37,6 +37,7 @@ zde --no-tty cmake
 zde --no-tty exec sh -ec 'cc -std=c99 -Wall -Wextra -Werror -Isrc src/map.c src/paths.c tests/mapcheck.c -o /tmp/mapcheck && /tmp/mapcheck'
 python3 tests/editor.py --rocket /path/to/pinned/zeal-sprite-editor/examples
 python3 tests/suite.py
+python3 tests/space.py
 python3 tools/package.py zeal-tilemap-editor-tf.zip
 python3 tests/packagecheck.py zeal-tilemap-editor-tf.zip
 ```

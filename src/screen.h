@@ -12,4 +12,4 @@ void rect(u16 x, u8 y, u16 w, u8 h, u8 ink);
 void text(u16 x, u8 y, const char *s, u8 ink, u8 paper);
 void num(u16 x, u8 y, u16 n, u8 paper);
 void blit(u16 x, u8 y, const u8 *data);
-extern u8 remap[256], work_pixels[512];
+extern u8 *remap, work_pixels[512];

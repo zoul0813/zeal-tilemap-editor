@@ -7,12 +7,13 @@
 
 enum { VW=16,VH=10 };
 enum { EDIT, PICKER, FORM, EXACT, MENU, NOTICE, HELP, CONFIRM };
-#define bg work_pixels
-#define fg (work_pixels+256)
+#define bg render_pixels
+#define fg (render_pixels+256)
+static u8 *render_pixels;
 #define depth info.depth
 #define W info.width
 #define H info.height
-static u8 pixels[256];
+static u8 *pixels;
 static const u8 *bank_colors;
 u8 x,y,left,top,layer,mode,held,grid;
 u8 visible=3,tool;
@@ -31,11 +32,12 @@ static void read_tile(u16 n,u8 *p) { files_tile(n,p); }
 static void compose8(void) __naked {
     __asm
         exx
-        ld hl,#(_work_pixels+256)
-        ld de,#_work_pixels
+        ld de,(_render_pixels)
+        ld hl,#256
+        add hl,de
         exx
-        ld de,#_pixels
-        ld bc,#_remap
+        ld de,(_pixels)
+        ld bc,(_remap)
         ld a,#64
     ztme_8_loop:
         .db 0x08 ; EX AF, AF alternate
@@ -49,8 +51,7 @@ static void compose8(void) __naked {
         inc de
         exx
         ld l,a
-        ld h,#0
-        add hl,bc
+        ld h,b
         ld a,(hl)
         ld (de),a
         inc de
@@ -64,10 +65,11 @@ static void compose8(void) __naked {
 static void compose4(void) __naked {
     __asm
         exx
-        ld hl,#(_work_pixels+256)
-        ld de,#_work_pixels
+        ld de,(_render_pixels)
+        ld hl,#256
+        add hl,de
         exx
-        ld de,#_pixels
+        ld de,(_pixels)
         ld bc,(_bank_colors)
         ld a,#32
     ztme_4_loop:
@@ -196,7 +198,7 @@ static void tab(u8 i,u8 active) {
 static void bar(void) {
     rect(0,0,320,16,PANEL);
     text(2,3,"ZTME",ACCENT,PANEL);
-    for (u8 i=0;i<6;++i) tab(i,0);
+    for (u8 i=0;i<6;++i) text(28+45*i,3,tabs[i],INK,PANEL);
     text(279,3,!loaded ? "- BPP" : depth==4 ? "4 BPP" : "8 BPP",ACCENT,PANEL);
 }
 static void status(void) {
@@ -431,7 +433,7 @@ static void menu_row(u8 i) {
     u16 px=menu_x();u8 py=12+12*(i-offsets[menu_tab]);
     u8 a=commands[i],paper=i==choice ? ACCENT : EDGE;
     u8 ink=i==choice ? BASE : INK;
-    rect(px,py,164,12,paper);rect(px,py,164,1,i==choice ? INK : PANEL);
+    rect(px,py+1,164,11,paper);rect(px,py,164,1,i==choice ? INK : PANEL);
     if ((a==SHOW_BG && (visible&1)) || (a==SHOW_FG && (visible&2)) ||
         (a==GRID && grid) || (a==PEN && !tool) || (a==ERASE && tool))
         text(px+3,py+3,"*",ink,paper);
@@ -579,7 +581,11 @@ void dispatch_key(u8 k) {
     } else if (k==' ' || k=='\b') {
         u8 op=k=='\b' || tool ? 2 : 1;
         held=k==' ' && (visible&(1<<layer)) ? op : 0;
-        paint_cell(op);cell(x,y);coords();cell_feedback();
+        u8 was_dirty=dirty;
+        paint_cell(op);
+        if (feedback!=UNCHANGED && feedback!=HIDDEN) cell(x,y);
+        if (!was_dirty && dirty) text(88,193,"*",CURSOR,PANEL);
+        cell_feedback();
     } else if (k=='\t') { held=feedback=0;layer^=1;side();cell_feedback(); }
     else if (k=='1' || k=='2') start_action(k=='1' ? SHOW_BG : SHOW_FG);
     else if (k=='p' || k=='e' || k=='i') start_action(k=='p' ? PEN : k=='e' ? ERASE : SAMPLE);
@@ -611,6 +617,9 @@ void poll(void) {
     }
 }
 int main(int argc,char **argv) {
+    // Pixel buffers live outside the borrowed page for the lifetime of main.
+    u8 scratch[512], tile_pixels[256];
+    render_pixels=scratch;pixels=tile_pixels;
     if (ioctl(DEV_STDIN,KB_CMD_SET_MODE,(void *)(KB_MODE_RAW|KB_READ_NON_BLOCK))) return 1;
     screen_init();
     const char *error=argc && argv[0] && *argv[0] ? files_open(argv[0],"","") : 0;

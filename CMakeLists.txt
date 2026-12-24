@@ -9,10 +9,15 @@ zos_use(zvb)
 find_package(ZVB_SDK REQUIRED)
 option(ZTME_PREVIEW "Build the lab feasibility preview instead of the editor" OFF)
 if(ZTME_PREVIEW)
-    add_executable(ztme src/preview.c src/screen.c)
+    add_executable(ztme src/screen.c src/preview.c)
 else()
-    add_executable(ztme src/main.c src/screen.c src/map.c src/paths.c src/files.c)
+    add_executable(ztme src/screen.c src/main.c src/map.c src/paths.c src/files.c)
 endif()
 target_compile_options(ztme PRIVATE --opt-code-speed)
 target_link_libraries(ztme PRIVATE zvb_gfx)
 zos_add_outputs(ztme)
+# The screen module must run in page 1 while it temporarily maps page 2.
+add_custom_command(TARGET ztme POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -DMAP=${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/ztme.map
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/check-screen-map.cmake
+    VERBATIM)

@@ -68,13 +68,22 @@ physical hardware was not tested. See the pending ordinary-release branch
 `_release_char_resume` in ZealOS `target/zeal8bit/keyboard/ps2.asm` for the
 suspected cause. No dependency source was changed.
 
-A zero-gap `tap SPACE` can stamp correctly yet omit the break in the raw
-bytes returned to the app on this emulator/ROM combination. A post-read trace
-on a full UI build saw `20` (the make) and no additional bytes across a
-~0.3M-cycle sample; replaying with distinct make and break clears the stroke.
-A missing break can leave an armed stroke until the next mode/layer/tool/visibility
-change or a Space break. An all-tap baseline script also missed a movement tap;
-its exact timing is preserved separately from the stable control. Neither is a
-verified explanation of the original hardware symptom. Use distinct press and
-release for deterministic headless keyboard tests. No firmware changes are needed
-for the supported TF workflow; hardware acceptance remains separate.
+### Space tap regression
+
+`python3 tests/space.py` uses the shipping binary from a private TF with the
+stock ROM. At both depths and on both layers it checks that an unchanged tap
+stays clean, that a changed tap edits only its origin, and that separated
+RIGHT and DOWN move without painting. It checks visible pixels before, after
+movement and after F2/reopen, plus complete saved IDs and FG occupancy.
+`suite.py` retains the separated make/break and held-stroke controls, modal
+cancellation, Backspace, and queued movement.
+
+In the rejected candidate the stock PIO interrupt handler could see the
+keyboard pin already deasserted during the Space release, leaving a partial
+break and a stale stroke. The editor now maps display and art transfers into
+user page 2 rather than masking interrupts while borrowing kernel page 0.
+The screen transfer routines must stay in page 1 (checked after linking),
+and the stack and hot rendering buffers in page 3. Transfers bounce buffers
+that overlap page 2; they must not enter a syscall while that page is mapped.
+The raw-key buffer-boundary issue is separate. This is emulator evidence,
+not a claim about keyboard behavior on physical hardware.
