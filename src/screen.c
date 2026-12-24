@@ -12,7 +12,7 @@ static __sfr __at(0xf0) mmu_write;
 static u8 kernel_page;
 static gfx_context gfx;
 static u16 saved[256], colors[256];
-u8 remap[256];
+u8 remap[256], work_pixels[512];
 
 // Only code, buffers and stack outside the borrowed first 16 KiB are used here.
 void bank_copy(u8 page, u16 offset, void *data, u16 n, u8 put) {
@@ -39,8 +39,15 @@ void blit(u16 x, u8 y, const u8 *data) {
     // Tiles and the 320-byte scanline stride are 16-byte aligned. No row
     // can span pages. The side thumbnail uses x=264, which also cannot
     // straddle a page at its screen rows (y=34..49).
-    for (u8 i=0; i<16; ++i, a+=320, data+=16)
-        bank_copy(FB+(a>>14), a&16383, (void *)data, 16, 1);
+    for (u8 i=0; i<16; ++i, a+=320, data+=16) {
+        u8 page=FB+(a>>14);
+        u16 off=a&16383;
+        __asm__("di");
+        mmu_write=page;
+        memcpy((void *)off,data,16);
+        mmu_write=kernel_page;
+        __asm__("ei");
+    }
 }
 static u8 line[80];
 void rect(u16 x, u8 y, u16 w, u8 h, u8 ink) {
@@ -60,6 +67,7 @@ void rect(u16 x, u8 y, u16 w, u8 h, u8 ink) {
         a+=320;
     }
 }
+void screen_colors(const u16 *rgb) { memcpy(colors,rgb,sizeof(colors));screen_palette(0); }
 void screen_palette(u8 exact) {
     static const u16 ui[] = {0x10c5, 0x21a9, 0x42ae, 0xef9e, 0x46f7, 0xfe67};
     u8 border = exact ? 0 : BASE;

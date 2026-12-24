@@ -16,3 +16,46 @@ ZealOS may remap the page holding document state while inside a syscall.
 
 The preview has no real file I/O, menu, empty startup workflow, error or save
 behavior. It uses generated art only. This is not the product regression.
+
+# Product checks
+
+The shipped editor is the default CMake target. The historic preview can be
+reproduced exactly from commit `f01fb0a75cafa344912cbec88d6f2b267a12e154`;
+`-DZTME_PREVIEW=ON` builds a feasibility variant from newer source as well.
+
+`editor.py` stages the product in a temporary ROM disk and writes a separate
+ZealFS v2 TF image per scenario. It checks the real VFS saves and exports by
+parsing the resulting TF filesystem. `packagecheck.py` instead boots the
+unmodified supplied ROM, installs only the ZIP entries to a private TF, and
+launches the bundled demo from ZShell. `mapcheck.c` checks the portable native
+codec and canonical-path routines with the host compiler inside ZDE.
+
+## Keyboard platform observation
+
+The tested PS/2 path delivers Space make and break but delivers only the
+Backspace make when polled non-blocking between scan bytes. In the product,
+Backspace therefore erases a single cell; hold Space with arrows to paint a
+stroke. An earlier held-erase attempt incorrectly erased subsequently visited
+background cells after releasing Backspace. This is why the product does not
+arm a brush on Backspace.
+
+To reproduce against the supplied ROM and zeal-headless 2.0.0-rc2 from the
+project directory:
+
+```sh
+(cd tests/rawkeys && zde --no-tty cmake)
+work=$(mktemp -d)
+zeal-stage tests/rawkeys/bin/rawkeys.bin "$work/rom.img"
+cp "$ZEAL_TF_BASE" "$work/tf.img"
+chmod u+w "$work/tf.img"
+zeal-headless --isolated --rtc-start 946684800 --format=jsonl --strict \
+  --rom "$work/rom.img" --tf "$work/tf.img" --map tests/rawkeys/bin/rawkeys.map \
+  < tests/rawkeys.commands
+```
+
+The initial `FE 0A` is release of the shell's Enter. Space adds `20 FE 20`.
+Backspace then adds `08` only (expected `08 FE 08`). This is an observation for
+the installed ZealOS ROM built from `df2a2759cc7dc6c6debe999a23281cd1656bdf0e`;
+physical hardware was not tested. See the pending ordinary-release branch
+`_release_char_resume` in ZealOS `target/zeal8bit/keyboard/ps2.asm` for the
+suspected cause. No dependency source was changed.

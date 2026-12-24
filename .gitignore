@@ -2,3 +2,7 @@
 /bin/
 /.zeal8bit/
 /tests/out/
+__pycache__/
+
+/tests/rawkeys/build/
+/tests/rawkeys/bin/

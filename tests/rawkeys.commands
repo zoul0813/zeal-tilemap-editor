@@ -1,0 +1,34 @@
+info
+run 20000000
+tap R
+run 650000
+tap A
+run 650000
+tap W
+run 650000
+tap K
+run 650000
+tap E
+run 650000
+tap Y
+run 650000
+tap S
+run 650000
+tap ENTER
+run 10000000
+until _probe_poll 1000000
+press SPACE
+run 350000
+release SPACE
+run 350000
+until _probe_poll 1000000
+rb _received 1
+rb _log_bytes 8
+press BACKSPACE
+run 350000
+release BACKSPACE
+run 350000
+until _probe_poll 1000000
+rb _received 1
+rb _log_bytes 12
+quit
