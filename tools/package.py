@@ -63,6 +63,7 @@ def demo():
 def main():
     p=argparse.ArgumentParser();p.add_argument('output',type=Path);args=p.parse_args()
     files={'ztme.bin':(ROOT/'bin/ztme.bin').read_bytes(),
+           'GUIDE.MD':(ROOT/'README.md').read_bytes(),
            'README.txt':(ROOT/'docs/QUICKSTART.txt').read_bytes(),**demo()}
     with ZipFile(args.output,'w',compression=ZIP_DEFLATED,compresslevel=9) as z:
         for name,content in sorted(files.items()):

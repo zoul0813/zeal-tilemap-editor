@@ -22,9 +22,11 @@ static u8 page2(void) __naked {
     __endasm;
 }
 static gfx_context gfx;
+// File I/O transfers must not cross a user page boundary.
+u8 work_pixels[512];
 static u16 saved[256], colors[256];
 static u8 remap_storage[511];
-u8 *remap, work_pixels[512];
+u8 *remap;
 
 static u8 overlaps_window(const void *data, u16 n) {
     u16 start=(u16)data;
@@ -234,64 +236,99 @@ void screen_exit(void) {
     bank_copy(PAL, VID_MEM_PALETTE_OFFSET, saved, sizeof(saved), 1);
     ioctl(DEV_STDOUT, CMD_RESET_SCREEN, 0);
 }
-// Original 3x5 labels, one packed three-bit row per octal digit.
-static const u16 glyphs[] = {
-    075557, 026227, 071747, 071717, 055711, 074717, 074757, 071111, 075757, 075717,
-    025755, 065656, 034443, 065556, 074647, 074644, 034553, 055755, 072227, 071153,
-    055655, 044447, 057555, 057755, 025552, 065644, 025573, 065655, 034216, 072222,
-    055557, 055552, 055775, 055255, 055222, 071247
+// 5x7 columns from zoul0813/zeal-sprite-editor, a4e0008, src/video.c.
+// Labels fold lowercase; only the ASCII glyphs used after folding are stored.
+static const u8 digits[][5]={
+    {62, 81, 73, 69, 62}, {0, 66, 127, 64}, {98, 81, 73, 73, 70}, {34, 65, 73, 73, 54}, {24, 20, 18, 127, 16}, {39, 69, 69, 69, 57}, {62, 73, 73, 73, 50}, {1, 113, 9, 5, 3}, {54, 73, 73, 73, 54}, {38, 73, 73, 73, 62}
 };
+// Same font, transposed to packed scanlines for faster multi-character labels.
+static const u8 scanlines[][7]={
+    {0,0,0,0,0,0,0}, {4,4,4,4,4,0,4}, {20,20,0,0,0,0,0}, {10,10,31,10,31,10,10}, {4,15,20,14,5,30,4},
+    {25,25,2,4,8,19,19}, {12,18,20,8,21,18,13}, {8,8,0,0,0,0,0}, {2,4,8,8,8,4,2}, {8,4,2,2,2,4,8},
+    {0,4,21,14,21,4,0}, {0,4,4,31,4,4,0}, {0,0,0,0,12,4,8}, {0,0,0,31,0,0,0}, {0,0,0,0,0,12,12},
+    {0,0,1,2,4,8,16}, {14,17,19,21,25,17,14}, {4,12,4,4,4,4,14}, {14,17,1,6,8,16,31}, {14,17,1,6,1,17,14},
+    {2,6,10,18,31,2,2}, {31,16,30,1,1,17,14}, {14,17,16,30,17,17,14}, {31,1,2,4,8,8,8}, {14,17,17,14,17,17,14},
+    {14,17,17,15,1,17,14}, {0,12,12,0,12,12,0}, {0,12,12,0,12,4,8}, {2,4,8,16,8,4,2}, {0,0,31,0,31,0,0},
+    {16,8,4,2,4,8,16}, {14,17,1,2,4,0,4}, {14,17,23,21,23,16,14}, {14,17,17,31,17,17,17}, {30,17,17,30,17,17,30},
+    {14,17,16,16,16,17,14}, {28,18,17,17,17,18,28}, {31,16,16,30,16,16,31}, {31,16,16,30,16,16,16}, {14,17,16,23,17,17,15},
+    {17,17,17,31,17,17,17}, {14,4,4,4,4,4,14}, {7,2,2,2,2,18,12}, {17,18,20,24,20,18,17}, {16,16,16,16,16,16,31},
+    {17,27,21,21,17,17,17}, {17,17,25,21,19,17,17}, {14,17,17,17,17,17,14}, {30,17,17,30,16,16,16}, {14,17,17,17,21,18,13},
+    {30,17,17,30,20,18,17}, {14,17,16,14,1,17,14}, {31,4,4,4,4,4,4}, {17,17,17,17,17,17,14}, {17,17,17,17,17,10,4},
+    {17,17,17,21,21,27,17}, {17,17,10,4,10,17,17}, {17,17,17,10,4,4,4}, {31,1,2,4,8,16,31}, {14,8,8,8,8,8,14},
+    {0,0,16,8,4,2,1}, {14,2,2,2,2,2,14}, {4,10,17,0,0,0,0}, {0,0,0,0,0,0,31}, {8,4,2,0,0,0,0},
+};
+// SDCC: A holds the packed pixels, DE points at six output bytes.
+static void glyph_row(u8 bits,u8 *dest,u8 ink,u8 paper) __naked {
+    (void)bits;(void)dest;(void)ink;(void)paper;
+    __asm
+        ld hl,#2
+        add hl,sp
+        ld b,(hl)
+        inc hl
+        ld c,(hl)
+        add a,a
+        add a,a
+        add a,a
+        ld h,a
+        .rept 5
+        sla h
+        ld a,c
+        jr nc,.+3
+        ld a,b
+        ld (de),a
+        inc de
+        .endm
+        ld a,c
+        ld (de),a
+        pop hl
+        inc sp
+        inc sp
+        jp (hl)
+    __endasm;
+}
 void text(u16 x, u8 y, const char *s, u8 ink, u8 paper) {
-    u8 line[80];
-    u16 packed[64];
-    u8 shades[8][3];
-    u8 count=0, max=(320-x)/5;
-    // Decode each glyph once and advance its packed scanline in place.
+    u8 line[60];
+    const u8 *glyph[53];
+    u8 count=0, max=(320-x)/6;
     while (*s && count<max) {
-        char c=*s++;
+        u8 c=*s++;
         if (c>='a' && c<='z') c-=32;
-        packed[count++]=c>='A' && c<='Z' ? glyphs[c-'A'+10] : c>='0' && c<='9' ? glyphs[c-'0'] :
-            c=='-' ? 00700 : c=='.' ? 00002 : c=='/' ? 011244 : c=='*' ? 02720 :
-            c==':' ? 02020 : c=='?' ? 061202 : 0;
-    }
-    if (!count) return;
-    for (u8 i=0;i<8;++i) {
-        shades[i][0]=i&4 ? ink : paper;
-        shades[i][1]=i&2 ? ink : paper;
-        shades[i][2]=i&1 ? ink : paper;
+        glyph[count++]=scanlines[c>=32 && c<=96 ? c-32 : 0];
     }
     u16 dst=(u16)y*320+x;
-    for (u8 r=0;r<5;++r,dst+=320) {
+    for (u8 r=0;r<7;++r,dst+=320) {
         u16 pos=dst;
         u8 n=0;
         for (u8 j=0;j<count;++j) {
-            const u8 *color=shades[packed[j]>>12&7];
-            packed[j]<<=3;
-            line[n++]=color[0];line[n++]=color[1];line[n++]=color[2];
-            line[n++]=paper;line[n++]=paper;
+            glyph_row(glyph[j][r],line+n,ink,paper);
+            n+=6;
             if (n==sizeof(line)) { row(pos,line,n);pos+=n;n=0; }
         }
         if (n) row(pos,line,n);
     }
-    rect(x,y+5,(u16)count*5,1,paper);
 }
+// Fast path for the frequently repainted status counters.
 void num(u16 x, u8 y, u16 n, u8 paper) {
-    u8 line[15];
-    u16 a=glyphs[n/100], b=glyphs[n/10%10], c=glyphs[n%10];
+    const u8 *a=digits[n/100], *b=digits[n/10%10], *c=digits[n%10];
+    u8 line[18];
     u16 dst=(u16)y*320+x;
-    for (u8 i=0; i<5; ++i, dst+=320) {
-        line[0] = a&040000 ? INK : paper;
-        line[1] = a&020000 ? INK : paper;
-        line[2] = a&010000 ? INK : paper;
-        line[3] = line[4] = paper;
-        line[5] = b&040000 ? INK : paper;
-        line[6] = b&020000 ? INK : paper;
-        line[7] = b&010000 ? INK : paper;
-        line[8] = line[9] = paper;
-        line[10] = c&040000 ? INK : paper;
-        line[11] = c&020000 ? INK : paper;
-        line[12] = c&010000 ? INK : paper;
-        row(dst,line,13);
-        a <<= 3; b <<= 3; c <<= 3;
+    line[5]=line[11]=line[17]=paper;
+    for (u8 bit=1;bit<128;bit<<=1,dst+=320) {
+        line[0]=a[0]&bit ? INK : paper;
+        line[1]=a[1]&bit ? INK : paper;
+        line[2]=a[2]&bit ? INK : paper;
+        line[3]=a[3]&bit ? INK : paper;
+        line[4]=a[4]&bit ? INK : paper;
+        line[6]=b[0]&bit ? INK : paper;
+        line[7]=b[1]&bit ? INK : paper;
+        line[8]=b[2]&bit ? INK : paper;
+        line[9]=b[3]&bit ? INK : paper;
+        line[10]=b[4]&bit ? INK : paper;
+        line[12]=c[0]&bit ? INK : paper;
+        line[13]=c[1]&bit ? INK : paper;
+        line[14]=c[2]&bit ? INK : paper;
+        line[15]=c[3]&bit ? INK : paper;
+        line[16]=c[4]&bit ? INK : paper;
+        row(dst,line,18);
     }
 }

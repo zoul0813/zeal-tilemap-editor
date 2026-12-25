@@ -7,3 +7,13 @@ foreach(symbol IN ITEMS s__TEXT _screen_exit)
         message(FATAL_ERROR "${symbol} must be in user page 1 (0x4000-0x7fff)")
     endif()
 endforeach()
+
+# ZealOS file I/O buffers must remain wholly within one user page.
+string(REGEX MATCH "[\n\r] +([0-9A-F]+) +_work_pixels +" entry "${symbols}")
+if(NOT entry)
+    message(FATAL_ERROR "Missing file I/O buffer")
+endif()
+math(EXPR work_offset "0x${CMAKE_MATCH_1} & 0x3fff")
+if(work_offset GREATER 15872)
+    message(FATAL_ERROR "File I/O buffer crosses a user page boundary")
+endif()

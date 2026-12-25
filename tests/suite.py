@@ -206,8 +206,28 @@ def dense(depth):
     s = Session(f'dense{depth}',art,pal,original);s.checkpoint('wb')
     for i in range(16): s.key('RIGHT','scroll' if i==15 else 'move')
     s.expect(x=16,left=1,y=0,visible=3,dirty=0);s.frame('workspace')
-    s.key('F10','menu-open');s.frame('file');s.key('RIGHT','menu-switch');s.key('RIGHT','menu-switch')
-    s.key('DOWN','menu-row');s.frame('menu');s.key('ESC','menu-dismiss');s.frame('menu-restore')
+    bounds = [(26,75,5),(71,111,3),(116,69,3),(161,129,4),(203,117,4),(251,63,1)]
+    for tab, (mx, width, rows) in enumerate(bounds):
+        s.key('F10','menu-open')
+        for _ in range(tab): s.key('RIGHT','menu-switch')
+        s.expect(menu_tab=tab)
+        s.frame(f'tab{tab}')
+        if tab in (0,5):
+            s.key('LEFT' if tab == 0 else 'RIGHT');s.expect(menu_tab=tab)
+        if tab == 0:
+            s.key('UP');s.expect(choice=0)
+            for _ in range(5): s.key('DOWN','menu-row')
+            s.expect(choice=4)
+        s.key('ESC','menu-dismiss');s.frame(f'restored{tab}')
+    s.key('PAGE_UP');s.expect(brush=(0,0))
+    s.key('PAGE_DOWN');s.expect(brush=(1,0));s.frame('brush-next')
+    s.key('PAGE_UP');s.expect(brush=(0,0));s.frame('brush-prev')
+    s.key('END');s.key('PAGE_DOWN');s.expect(brush=(255,1 if depth==4 else 0))
+    s.key('HOME');s.expect(x=16,left=1,y=0,dirty=0)
+    s.key('F10')
+    for _ in range(3): s.key('RIGHT')
+    s.key('DOWN');s.key('DOWN');s.key('ENTER');s.expect(brush=(1,0),dirty=0)
+    s.key('PAGE_UP');s.expect(brush=(0,0));s.frame('menu-restore')
     s.key('F3','picker-open');s.key('PAGE_DOWN','picker-page');s.key('RIGHT','picker-row')
     s.frame('picker');s.key('ESC','picker-cancel');s.expect(brush=(0,0),x=16,left=1);s.frame('picker-cancel')
     s.key('F3','picker-open')
@@ -228,6 +248,17 @@ def dense(depth):
     s.checkpoint('expect mem');s.send('regs')
     v = s.run()
     assert v.read('suite/probe.ztme') == original
+    workspace = pixels(s.frames['workspace'])
+    for tab,(mx,width,rows) in enumerate(bounds):
+        assert pixels(s.frames[f'restored{tab}']) == workspace, tab
+        dropdown=pixels(s.frames[f'tab{tab}'])
+        for y in range(32, 32+12*rows):
+            row=y*320*3
+            assert dropdown[row:row+3*mx]==workspace[row:row+3*mx], (tab,y,'left')
+            assert dropdown[row+3*(mx+width):row+960]==workspace[row+3*(mx+width):row+960], (tab,y,'right')
+        assert dropdown[(32+12*rows)*960:]==workspace[(32+12*rows)*960:], (tab,'below')
+    assert pixels(s.frames['brush-next']) != workspace
+    assert pixels(s.frames['brush-prev']) == workspace
     for name in ('menu-restore','picker-cancel'):
         assert s.frames['workspace'].read_bytes()==s.frames[name].read_bytes(),name
     for name in ('exact-return','form-return'):
