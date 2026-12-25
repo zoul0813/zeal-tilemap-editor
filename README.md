@@ -2,6 +2,8 @@
 
 Companion to [Zeal Sprite Editor](http://tmaster.local:3000/zoul0813/zeal-sprite-editor/src/commit/a4e0008f5305c0b75b4d9faf1f4bdec25a7b7eab). See the [native format and file compatibility](docs/FORMAT.md).
 
+![The included two-layer demo map in Zeal Tilemap Editor on Zeal Native Emulator](examples/editor.png)
+
 ## User guide
 
 The Zeal Tilemap Editor is a native ZealOS application for building two-layer tile maps. It links `.zts` tile art and an optional `.ztp` palette, and saves editable maps as `.ztme`. A map stores tile IDs and foreground occupancy; it does not edit the linked artwork or palette.

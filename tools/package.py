@@ -62,8 +62,12 @@ def demo():
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('output',type=Path);args=p.parse_args()
+    # The offline TF guide does not ship the repository screenshot.
+    guide = (ROOT/'README.md').read_bytes()
+    guide = b'\n\n'.join(p for p in guide.split(b'\n\n')
+                         if not (p.startswith(b'![') and p.endswith(b'](examples/editor.png)')))
     files={'ztme.bin':(ROOT/'bin/ztme.bin').read_bytes(),
-           'GUIDE.MD':(ROOT/'README.md').read_bytes(),
+           'GUIDE.MD':guide,
            'README.txt':(ROOT/'docs/QUICKSTART.txt').read_bytes(),**demo()}
     with ZipFile(args.output,'w',compression=ZIP_DEFLATED,compresslevel=9) as z:
         for name,content in sorted(files.items()):
