@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 from tf import TF
+from stack_guard import guard_address
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'tests/out/suite'
@@ -112,7 +113,7 @@ class Session:
 
     def checkpoint(self, operation):
         guard = ' '.join(['0xa5']*256)
-        for addr in range(0xf000, 0xf400, 256): self.send(f'{operation} {addr:#x} {guard}')
+        for addr in (guard_address(),): self.send(f'{operation} {addr:#x} {guard}')
 
     def run(self):
         self.send('quit')

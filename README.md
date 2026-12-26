@@ -127,3 +127,19 @@ are blocked on a hidden active layer. A changed BG tile fully covered by
 visible FG gets `BG UNDER FG`; partially transparent foreground still lets
 BG pixels show through. An identical stamp is `NO CHANGE`, not a mutation.
 The browser and canceled forms preserve cursor, scroll and layer state.
+
+### Shared Zeal UI build (LAB-84)
+
+`UI-PIN` names the exact `retro-lab/zeal-ui-lib` revision. Export that revision
+into a fresh `zui/` subdirectory before running stock `zde --no-tty cmake`:
+
+```sh
+mkdir zui
+git -C /path/to/zeal-ui-lib archive "$(cat UI-PIN)" | tar -xf - -C zui
+chmod -R g+rX zui
+zde --no-tty cmake
+```
+
+There is no build-time fetch. This editor explicitly links the optional
+`zeal_ui_suite.lib` preset alongside `zeal_ui.lib`. UI palette indices and
+bitmap display are separate from the serialized document and its palette.

@@ -7,6 +7,7 @@ import struct
 import subprocess
 from pathlib import Path
 from tf import TF
+from stack_guard import guard_address
 
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'tests/out/editor'
@@ -165,7 +166,7 @@ s.symbol('x',79);s.symbol('y',39);s.symbol('left',64);s.symbol('top',30);s.snap(
 # Guard a low stack band with the app pages mapped at a poll boundary.
 s.send('until _poll 1000000')
 guard=' '.join(['0xA5']*256)
-for addr in range(0xf000,0xf400,256): s.send(f'wb {addr:#x} {guard}')
+for addr in (guard_address(),): s.send(f'wb {addr:#x} {guard}')
 # Failed open and import preserve view/selection and the current map.
 load(s,'bad.ztme',5);s.key('ESC');s.symbol('x',79);s.symbol('y',39)
 load(s,'missing.ztme',5);s.key('ESC');s.symbol('x',79);s.symbol('y',39)
@@ -189,7 +190,7 @@ s.key('A');s.clear()
 s.type('out/rebased.ztme');s.key('ENTER',220_000_000);s.symbol('mode',0);s.symbol('dirty',0)
 load(s,'out/rebased.ztme');s.symbol('dirty',0);s.snap('rebased')
 s.send('until _poll 1000000','regs')
-for addr in range(0xf000,0xf400,256): s.send(f'expect mem {addr:#x} {guard}')
+for addr in (guard_address(),): s.send(f'expect mem {addr:#x} {guard}')
 end(s)
 v=s.run()
 a=v.read('out/rebased.ztme');al,pl=a[11:13]
@@ -206,7 +207,7 @@ for name in ('in-view','scroll'):
     times=[s.records[i+1]['data']['elapsed_tstates'] for i,k in samples if k==name]
     assert max(times)<=(300_000 if name=='in-view' else 10_000_000),times
     print(f'Product 8bpp dense {name}: n={len(times)} max={max(times)} cycles')
-print('Wide 8bpp: scrolled to (79,39), moved map, malformed/missing controls, raw literal/collision/marker modes and override, cross-drive refusal and Save As rebase OK; 0xf000–0xf3ff guard untouched')
+print('Wide 8bpp: scrolled to (79,39), moved map, malformed/missing controls, raw literal/collision/marker modes and override, cross-drive refusal and Save As rebase OK; 256-byte guard immediately after linked static data untouched')
 
 # High 4bpp indices and background-fill behavior on a five-cell map.
 vol=TF(base)

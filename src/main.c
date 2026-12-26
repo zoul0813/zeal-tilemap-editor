@@ -1,3 +1,4 @@
+#include "suite_ui.h"
 #include "screen.h"
 #include "files.h"
 #include <string.h>
@@ -206,13 +207,14 @@ static void tab(u8 i,u8 active) {
     text(px+2,3,tabs[i],active ? BASE : INK,paper);
 }
 static void bar(void) {
-    rect(0,0,320,16,PANEL);
+    zui_fill(&editor_ui,editor_ui.layout->header,PANEL);
+    rect(0,11,320,5,BASE);
     text(2,3,"ZTME",ACCENT,PANEL);
     for (u8 i=0;i<6;++i) text(28+45*i,3,tabs[i],INK,PANEL);
     text(279,3,!loaded ? "- BPP" : depth==4 ? "4 BPP" : "8 BPP",ACCENT,PANEL);
 }
 static void status(void) {
-    rect(0,192,320,8,PANEL);
+    zui_fill(&editor_ui,editor_ui.layout->status,PANEL);
     if (loaded) {
         const char *base=strrchr(map_name,'/');
         char short_name[17];
@@ -273,9 +275,7 @@ enum { DISCARD_DOC, OVERWRITE_MAP, COLLISION };
 
 static void restore(void) { mode=EDIT;held=0;redraw(); }
 static void panel(u8 top,u8 height,const char *title) {
-    rect(8,top,304,height,EDGE);
-    rect(9,top+1,302,height-2,PANEL);
-    text(16,top+6,title,ACCENT,PANEL);
+    suite_dialog(8,top,304,height,title);
 }
 static void draw_notice(const char *s,u8 flags) {
     mode=NOTICE;message=s;notice_to_form=flags&1;show_pos=flags&2;
@@ -342,16 +342,13 @@ static void begin_action(void) {
     else if (action==SAVE_AS && map_name[0]) strcpy(form_paths[0],map_name);
     form();
 }
-static void frame(u16 x,u8 y,u8 w,u8 h,u8 c) {
-    rect(x,y,w,1,c);rect(x,y+h-1,w,1,c);
-    rect(x,y+1,1,h-2,c);rect(x+w-1,y+1,1,h-2,c);
-}
 static void border(u16 id,u8 active) {
     u8 j=id%128;
-    frame((u16)(j&15)*20,18+(j>>4)*20,20,20,active ? ACCENT : BASE);
+    zui_rect r = {(u16)(j&15)*20,18+(j>>4)*20,20,20};
+    zui_selection(&editor_ui,r,active);
 }
 static void picker_header(void) {
-    rect(0,0,320,16,PANEL);
+    rect(0,0,320,11,PANEL);rect(0,11,320,5,BASE);
     text(3,4,picking_fill ? "TILES / BG FILL" : "TILES / BRUSH",ACCENT,PANEL);
     text(125,4,"ID",INK,PANEL);num(140,4,pick,PANEL);
     text(170,4,"COUNT",INK,PANEL);num(200,4,limit(),PANEL);
@@ -464,7 +461,7 @@ static void menu_row(u8 i) {
     u8 width=dropdown_width;u16 px=menu_x(width);u8 py=12+12*(i-offsets[menu_tab]);
     u8 a=commands[i],paper=i==choice ? ACCENT : EDGE;
     u8 ink=i==choice ? BASE : INK;
-    rect(px,py+1,width,11,paper);rect(px,py,width,1,i==choice ? INK : PANEL);
+    suite_button(px,py,width,"",i==choice);
     if ((a==SHOW_BG && (visible&1)) || (a==SHOW_FG && (visible&2)) ||
         (a==GRID && grid) || (a==PEN && !tool) || (a==ERASE && tool))
         text(px+3,py+3,"*",ink,paper);
@@ -480,7 +477,7 @@ static void menu_restore(void) {
     u8 width=dropdown_width;u16 px=menu_x(width),end=px+width;
     u8 stop=12+12*(offsets[menu_tab+1]-offsets[menu_tab]);
     mode=EDIT;tab(menu_tab,0);
-    rect(px,12,width,4,PANEL);
+    rect(px,12,width,4,BASE);
     rect(px,16,width,stop-16,BASE);
     if (!loaded) { redraw();return; }
     if (end>256) side();
@@ -651,9 +648,11 @@ void poll(void) {
     }
 }
 int main(int argc,char **argv) {
-    // Pixel buffers live outside the borrowed page for the lifetime of main.
-    u8 scratch[512], tile_pixels[256];
-    render_pixels=scratch;pixels=tile_pixels;
+    // File I/O, chrome spans and tile compositing run in separate, synchronous
+    // phases. Reuse the 512-byte transfer scratch for the two source tiles;
+    // keep the output tile separate on the user stack for the banked blitter.
+    u8 tile_pixels[256];
+    render_pixels=work_pixels;pixels=tile_pixels;
     if (ioctl(DEV_STDIN,KB_CMD_SET_MODE,(void *)(KB_MODE_RAW|KB_READ_NON_BLOCK))) return 1;
     screen_init();
     const char *error=argc && argv[0] && *argv[0] ? files_open(argv[0],"","") : 0;

@@ -1,3 +1,6 @@
+#include "suite_ui.h"
+#include "zeal_ui_suite.h"
+static void suite_init(void);
 #include "screen.h"
 #include <string.h>
 #include <zos_video.h>
@@ -210,14 +213,14 @@ void screen_colors(const u16 *rgb) {
     fit_ui_colors();screen_palette(0);
 }
 void screen_palette(u8 exact) {
-    static const u16 ui[]={0x10c5,0x21a9,0x42ae,0xef9e,0x46f7,0xfe67};
     u8 border=exact ? 0 : BASE;
     for (u16 i=BASE;i<256;++i) remap[i]=exact ? i : ui_color_map[i-BASE];
     bank_copy(PAL, VID_MEM_PALETTE_OFFSET, colors, sizeof(colors), 1);
-    if (!exact) bank_copy(PAL, VID_MEM_PALETTE_OFFSET+BASE*2, (void *)ui, sizeof(ui), 1);
+    if (!exact) bank_copy(PAL, VID_MEM_PALETTE_OFFSET+BASE*2, (void *)zui_suite_theme.rgb565, sizeof(zui_suite_theme.rgb565), 1);
     bank_copy(FB+3, 16383, &border, 1, 1);
 }
 void screen_init(void) {
+    suite_init();
     // The 8bpp compositing loop uses the index directly as the low byte.
     remap=(u8 *)(((u16)remap_storage+255u)&0xff00u);
     bank_copy(PAL, VID_MEM_PALETTE_OFFSET, saved, sizeof(saved), 0);
@@ -241,72 +244,6 @@ void screen_exit(void) {
 static const u8 digits[][5]={
     {62, 81, 73, 69, 62}, {0, 66, 127, 64}, {98, 81, 73, 73, 70}, {34, 65, 73, 73, 54}, {24, 20, 18, 127, 16}, {39, 69, 69, 69, 57}, {62, 73, 73, 73, 50}, {1, 113, 9, 5, 3}, {54, 73, 73, 73, 54}, {38, 73, 73, 73, 62}
 };
-// Same font, transposed to packed scanlines for faster multi-character labels.
-static const u8 scanlines[][7]={
-    {0,0,0,0,0,0,0}, {4,4,4,4,4,0,4}, {20,20,0,0,0,0,0}, {10,10,31,10,31,10,10}, {4,15,20,14,5,30,4},
-    {25,25,2,4,8,19,19}, {12,18,20,8,21,18,13}, {8,8,0,0,0,0,0}, {2,4,8,8,8,4,2}, {8,4,2,2,2,4,8},
-    {0,4,21,14,21,4,0}, {0,4,4,31,4,4,0}, {0,0,0,0,12,4,8}, {0,0,0,31,0,0,0}, {0,0,0,0,0,12,12},
-    {0,0,1,2,4,8,16}, {14,17,19,21,25,17,14}, {4,12,4,4,4,4,14}, {14,17,1,6,8,16,31}, {14,17,1,6,1,17,14},
-    {2,6,10,18,31,2,2}, {31,16,30,1,1,17,14}, {14,17,16,30,17,17,14}, {31,1,2,4,8,8,8}, {14,17,17,14,17,17,14},
-    {14,17,17,15,1,17,14}, {0,12,12,0,12,12,0}, {0,12,12,0,12,4,8}, {2,4,8,16,8,4,2}, {0,0,31,0,31,0,0},
-    {16,8,4,2,4,8,16}, {14,17,1,2,4,0,4}, {14,17,23,21,23,16,14}, {14,17,17,31,17,17,17}, {30,17,17,30,17,17,30},
-    {14,17,16,16,16,17,14}, {28,18,17,17,17,18,28}, {31,16,16,30,16,16,31}, {31,16,16,30,16,16,16}, {14,17,16,23,17,17,15},
-    {17,17,17,31,17,17,17}, {14,4,4,4,4,4,14}, {7,2,2,2,2,18,12}, {17,18,20,24,20,18,17}, {16,16,16,16,16,16,31},
-    {17,27,21,21,17,17,17}, {17,17,25,21,19,17,17}, {14,17,17,17,17,17,14}, {30,17,17,30,16,16,16}, {14,17,17,17,21,18,13},
-    {30,17,17,30,20,18,17}, {14,17,16,14,1,17,14}, {31,4,4,4,4,4,4}, {17,17,17,17,17,17,14}, {17,17,17,17,17,10,4},
-    {17,17,17,21,21,27,17}, {17,17,10,4,10,17,17}, {17,17,17,10,4,4,4}, {31,1,2,4,8,16,31}, {14,8,8,8,8,8,14},
-    {0,0,16,8,4,2,1}, {14,2,2,2,2,2,14}, {4,10,17,0,0,0,0}, {0,0,0,0,0,0,31}, {8,4,2,0,0,0,0},
-};
-// SDCC: A holds the packed pixels, DE points at six output bytes.
-static void glyph_row(u8 bits,u8 *dest,u8 ink,u8 paper) __naked {
-    (void)bits;(void)dest;(void)ink;(void)paper;
-    __asm
-        ld hl,#2
-        add hl,sp
-        ld b,(hl)
-        inc hl
-        ld c,(hl)
-        add a,a
-        add a,a
-        add a,a
-        ld h,a
-        .rept 5
-        sla h
-        ld a,c
-        jr nc,.+3
-        ld a,b
-        ld (de),a
-        inc de
-        .endm
-        ld a,c
-        ld (de),a
-        pop hl
-        inc sp
-        inc sp
-        jp (hl)
-    __endasm;
-}
-void text(u16 x, u8 y, const char *s, u8 ink, u8 paper) {
-    u8 line[60];
-    const u8 *glyph[53];
-    u8 count=0, max=(320-x)/6;
-    while (*s && count<max) {
-        u8 c=*s++;
-        if (c>='a' && c<='z') c-=32;
-        glyph[count++]=scanlines[c>=32 && c<=96 ? c-32 : 0];
-    }
-    u16 dst=(u16)y*320+x;
-    for (u8 r=0;r<7;++r,dst+=320) {
-        u16 pos=dst;
-        u8 n=0;
-        for (u8 j=0;j<count;++j) {
-            glyph_row(glyph[j][r],line+n,ink,paper);
-            n+=6;
-            if (n==sizeof(line)) { row(pos,line,n);pos+=n;n=0; }
-        }
-        if (n) row(pos,line,n);
-    }
-}
 // Fast path for the frequently repainted status counters.
 void num(u16 x, u8 y, u16 n, u8 paper) {
     const u8 *a=digits[n/100], *b=digits[n/10%10], *c=digits[n%10];
@@ -331,4 +268,28 @@ void num(u16 x, u8 y, u16 n, u8 paper) {
         line[16]=c[4]&bit ? INK : paper;
         row(dst,line,18);
     }
+}
+
+zui editor_ui;
+static void adapter_fill(void *target, uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint8_t c) {
+    (void)target;
+    rect(x, y, w, h, c);
+}
+static void adapter_write(void *target, uint16_t x, uint16_t y, const uint8_t *data, uint16_t w) {
+    (void)target;
+    row(y * 320u + x, data, w);
+}
+static const zui_renderer adapter = {adapter_fill, adapter_write, 0};
+/* File I/O and drawing are synchronous; the file scratch is free when painting. */
+static void suite_init(void) { zui_init(&editor_ui, &zui_suite_theme, &adapter, 0, 320, 200, work_pixels, 320); }
+void text(uint16_t x, uint8_t y, const char *s, u8 ink, u8 paper) {
+    zui_label(&editor_ui, x, y, s, ink, paper);
+}
+void suite_button(uint16_t x, uint8_t y, uint16_t w, const char *text, uint8_t active) {
+    zui_rect area = {x, y, w, 12};
+    zui_button(&editor_ui, area, text, active);
+}
+void suite_dialog(uint16_t x, uint8_t y, uint16_t w, uint8_t h, const char *title) {
+    zui_rect area = {x, y, w, h};
+    zui_dialog(&editor_ui, area, title);
 }
