@@ -68,7 +68,12 @@ def main():
                          if not (p.startswith(b'![') and p.endswith(b'](examples/editor.png)')))
     files={'ztme.bin':(ROOT/'bin/ztme.bin').read_bytes(),
            'GUIDE.MD':guide,
-           'README.txt':(ROOT/'docs/QUICKSTART.txt').read_bytes(),**demo()}
+           'README.txt':(ROOT/'docs/QUICKSTART.txt').read_bytes()}
+    for name, expected in demo().items():
+        sample = (ROOT/'examples'/name).read_bytes()
+        if sample != expected:
+            raise ValueError(f'outdated tilemap example: {name}')
+        files[name] = sample
     with ZipFile(args.output,'w',compression=ZIP_DEFLATED,compresslevel=9) as z:
         for name,content in sorted(files.items()):
             zi=ZipInfo('ztme/'+name,date_time=(2000,1,1,0,0,0))

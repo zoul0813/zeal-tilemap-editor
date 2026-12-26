@@ -16,7 +16,9 @@ Copy the packaged `ztme` directory to the root of a writable TF card, preserving
 ./ztme.bin demo.ztme
 ```
 
-The demo opens a two-layer sample map. To start without a map argument, run `./ztme.bin` and choose **New** or **Open**. `ztme.bin` is a ZealOS executable, not a bootable ROM. This guide describes documented behavior; it does not claim physical-device testing.
+The demo opens a two-layer sample map. The repository copies are in
+[`examples/`](examples/): keep `demo.ztme`, `demo.zts`, and `demo.ztp` together.
+The suite ZIP uses the same map bytes under `suite.ztme`. To start without a map argument, run `./ztme.bin` and choose **New** or **Open**. `ztme.bin` is a ZealOS executable, not a bootable ROM. This guide describes documented behavior; it does not claim physical-device testing.
 
 ## Controls
 
