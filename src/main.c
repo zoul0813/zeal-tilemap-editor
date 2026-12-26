@@ -201,10 +201,8 @@ static void side(void) {
 }
 static const char *const tabs[]={"FILE","EDIT","TOOLS","TILES","VIEW","HELP"};
 static void tab(u8 i,u8 active) {
-    u16 px=26+45*i;
-    u8 paper=active ? ACCENT : PANEL;
-    rect(px,0,i==5 ? 28 : 36,11,paper);
-    text(px+2,3,tabs[i],active ? BASE : INK,paper);
+    zui_rect r={26+45*i,editor_ui.layout->header.y,i==5 ? 28 : 36,editor_ui.layout->header.h};
+    zui_menu_tab(&editor_ui,r,tabs[i],active);
 }
 static void bar(void) {
     zui_fill(&editor_ui,editor_ui.layout->header,PANEL);
@@ -285,7 +283,7 @@ static void draw_notice(const char *s,u8 flags) {
         text(16,94,error_layer ? "FG  X      Y" : "BG  X      Y",ACCENT,PANEL);
         num(45,94,error_cell%W,PANEL);num(81,94,error_cell/W,PANEL);
     }
-    text(16,115,"ENTER OR ESC TO CONTINUE",ACCENT,PANEL);
+    suite_button(16,115,84,"OK [ENTER]",1);
 }
 #define notice(s,f,p) draw_notice(s,(f)|((p)<<1))
 static void confirm(u8 reason,const char *s) {
@@ -293,7 +291,8 @@ static void confirm(u8 reason,const char *s) {
     panel(64,69,"CONFIRM");
     text(16,84,s,INK,PANEL);
     if (reason==COLLISION) text(16,94,"RAW IMPORT AS EMPTY WILL LOSE THOSE CELLS",INK,PANEL);
-    text(16,113,"Y YES     N OR ESC CANCEL",ACCENT,PANEL);
+    suite_button(16,113,84,"YES [Y]",1);
+    suite_button(186,113,112,"CANCEL [N/ESC]",0);
 }
 static u8 fields(void) {
     return action==NEW ? 6 : action==OPEN || action==EXPORT ? 3 :
@@ -307,21 +306,18 @@ static char *value(u8 i) {
 }
 static u8 numeric(u8 i) { return (action==NEW && i>=2) || (action==IMPORT && i==1) || (action==EXPORT && i==2); }
 static void paint_field(u8 i) {
-    u8 yy=53+i*19;
-    char *v=value(i);
-    u16 len=strlen(v);
-    rect(16,yy,288,8,BASE);
-    text(19,yy+1,len>47 ? v+len-47 : v,i==field ? CURSOR : INK,BASE);
-}
-static void form(void) {
+    zui_rect r={16,53+i*19,288,11};
     const char **labels=action==NEW ? new_labels : action==OPEN ? open_labels : action==RELINK ? relink_labels :
         action==IMPORT ? raw_import : action==EXPORT ? raw_export : save_labels;
+    zui_field_title(&editor_ui,r.x,r.y-8,labels[i],i==field);
+    zui_field(&editor_ui,r,value(i),47,i==field);
+}
+static void form(void) {
     panel(17,158,menu_items[action]);
-    for (u8 i=0;i<fields();++i) {
-        text(16,44+i*19,labels[i],ACCENT,PANEL);
-        paint_field(i);
-    }
-    text(16,163,"TAB NEXT FIELD   ENTER APPLY   ESC CANCEL",INK,PANEL);
+    for (u8 i=0;i<fields();++i) paint_field(i);
+    suite_button(16,160,84,"OK [ENTER]",1);
+    text(108,163,"TAB NEXT",INK,PANEL);
+    suite_button(208,160,88,"CANCEL [ESC]",0);
     if (action==EXPORT) text(16,144,"RAW HAS NO PALETTE BANK OR OCCUPANCY",INK,PANEL);
 }
 static void default_exports(void) {
@@ -453,20 +449,16 @@ static u8 menu_width(void) {
     }
     return width;
 }
-static u16 menu_x(u8 width) {
-    u16 x=26+45*menu_tab;
-    return x+width>320 ? 320-width : x;
+static void menu_geometry(zui_rect *r,u8 first,u8 count) {
+    zui_menu_rect(&editor_ui,r,26+45*menu_tab,dropdown_width,first,count);
 }
 static void menu_row(u8 i) {
-    u8 width=dropdown_width;u16 px=menu_x(width);u8 py=12+12*(i-offsets[menu_tab]);
-    u8 a=commands[i],paper=i==choice ? ACCENT : EDGE;
-    u8 ink=i==choice ? BASE : INK;
-    suite_button(px,py,width,"",i==choice);
-    if ((a==SHOW_BG && (visible&1)) || (a==SHOW_FG && (visible&2)) ||
-        (a==GRID && grid) || (a==PEN && !tool) || (a==ERASE && tool))
-        text(px+3,py+3,"*",ink,paper);
-    text(px+11,py+3,menu_items[a],ink,paper);
-    text(px+width-4-6*strlen(shortcuts[i]),py+3,shortcuts[i],ink,paper);
+    zui_rect r;
+    u8 a=commands[i];
+    menu_geometry(&r,i-offsets[menu_tab],1);
+    zui_menu_row(&editor_ui,r,menu_items[a],shortcuts[i],
+        (a==SHOW_BG && (visible&1)) || (a==SHOW_FG && (visible&2)) ||
+        (a==GRID && grid) || (a==PEN && !tool) || (a==ERASE && tool),i==choice);
 }
 static void menu(void) {
     dropdown_width=menu_width();
@@ -474,11 +466,12 @@ static void menu(void) {
     for (u8 i=offsets[menu_tab];i<offsets[menu_tab+1];++i) menu_row(i);
 }
 static void menu_restore(void) {
-    u8 width=dropdown_width;u16 px=menu_x(width),end=px+width;
-    u8 stop=12+12*(offsets[menu_tab+1]-offsets[menu_tab]);
+    zui_rect r;
+    u16 px,end,stop;
+    menu_geometry(&r,0,offsets[menu_tab+1]-offsets[menu_tab]);
+    px=r.x;end=px+r.w;stop=r.y+r.h;
     mode=EDIT;tab(menu_tab,0);
-    rect(px,12,width,4,BASE);
-    rect(px,16,width,stop-16,BASE);
+    zui_fill(&editor_ui,r,BASE);
     if (!loaded) { redraw();return; }
     if (end>256) side();
     for (u8 cy=top;cy<H && 16+(cy-top)*16<stop;++cy)
