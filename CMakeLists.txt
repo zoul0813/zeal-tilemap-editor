@@ -17,13 +17,9 @@ target_compile_options(ztme PRIVATE --opt-code-speed)
 set_source_files_properties(src/map.c src/paths.c src/files.c src/screen.c
     PROPERTIES COMPILE_OPTIONS "--opt-code-size;--max-allocs-per-node;12000")
 target_link_libraries(ztme PRIVATE zvb_gfx)
-add_subdirectory(zui)
-add_dependencies(ztme zeal_ui zeal_ui_suite)
-target_include_directories(ztme PRIVATE zui/include)
-target_link_libraries(ztme PRIVATE "-k ${CMAKE_CURRENT_BINARY_DIR}/zui" "-l zeal_ui.lib" "-l zeal_ui_suite.lib")
-set_property(TARGET ztme APPEND PROPERTY LINK_DEPENDS
-    "${CMAKE_CURRENT_BINARY_DIR}/zui/zeal_ui.lib"
-    "${CMAKE_CURRENT_BINARY_DIR}/zui/zeal_ui_suite.lib")
+zos_use(zui)
+find_package(ZUI CONFIG REQUIRED COMPONENTS SuiteTheme)
+target_link_libraries(ztme PRIVATE ZUI::Core ZUI::SuiteTheme)
 zos_add_outputs(ztme)
 # The screen module must run in page 1 while it temporarily maps page 2.
 add_custom_command(TARGET ztme POST_BUILD
