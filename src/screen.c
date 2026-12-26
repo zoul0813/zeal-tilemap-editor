@@ -244,28 +244,23 @@ void screen_exit(void) {
 static const u8 digits[][5]={
     {62, 81, 73, 69, 62}, {0, 66, 127, 64}, {98, 81, 73, 73, 70}, {34, 65, 73, 73, 54}, {24, 20, 18, 127, 16}, {39, 69, 69, 69, 57}, {62, 73, 73, 73, 50}, {1, 113, 9, 5, 3}, {54, 73, 73, 73, 54}, {38, 73, 73, 73, 62}
 };
-// Fast path for the frequently repainted status counters.
-void num(u16 x, u8 y, u16 n, u8 paper) {
+/* Expand one digit per call: keep the inner path short without tripling its code. */
+static void digit_span(u8 *dst,const u8 *glyph,u8 mask,u8 paper) {
+    dst[0]=glyph[0]&mask ? INK : paper;
+    dst[1]=glyph[1]&mask ? INK : paper;
+    dst[2]=glyph[2]&mask ? INK : paper;
+    dst[3]=glyph[3]&mask ? INK : paper;
+    dst[4]=glyph[4]&mask ? INK : paper;
+    dst[5]=paper;
+}
+void num(u16 x,u8 y,u16 n,u8 paper) {
     const u8 *a=digits[n/100], *b=digits[n/10%10], *c=digits[n%10];
-    u8 line[18];
     u16 dst=(u16)y*320+x;
-    line[5]=line[11]=line[17]=paper;
-    for (u8 bit=1;bit<128;bit<<=1,dst+=320) {
-        line[0]=a[0]&bit ? INK : paper;
-        line[1]=a[1]&bit ? INK : paper;
-        line[2]=a[2]&bit ? INK : paper;
-        line[3]=a[3]&bit ? INK : paper;
-        line[4]=a[4]&bit ? INK : paper;
-        line[6]=b[0]&bit ? INK : paper;
-        line[7]=b[1]&bit ? INK : paper;
-        line[8]=b[2]&bit ? INK : paper;
-        line[9]=b[3]&bit ? INK : paper;
-        line[10]=b[4]&bit ? INK : paper;
-        line[12]=c[0]&bit ? INK : paper;
-        line[13]=c[1]&bit ? INK : paper;
-        line[14]=c[2]&bit ? INK : paper;
-        line[15]=c[3]&bit ? INK : paper;
-        line[16]=c[4]&bit ? INK : paper;
+    u8 line[18];
+    for (u8 mask=1;mask<128;mask<<=1,dst+=320) {
+        digit_span(line,a,mask,paper);
+        digit_span(line+6,b,mask,paper);
+        digit_span(line+12,c,mask,paper);
         row(dst,line,18);
     }
 }
