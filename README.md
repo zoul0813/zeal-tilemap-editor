@@ -132,11 +132,18 @@ The browser and canceled forms preserve cursor, scroll and layer state.
 
 ### Shared Zeal UI build (LAB-84)
 
-`UI-PIN` names the exact `retro-lab/zeal-ui-lib` revision used for this
-review. Provision that ZUI SDK (including `SuiteTheme`) in ZDE so `ZUI_PATH`
-points to the installed SDK root, then run `zde --no-tty cmake`. For an
-unpublished review revision, follow the [clean suite build guide](https://tmaster.local:13443/retro-lab/zeal-ui-lib/src/branch/feature/LAB-84-shared-editor-ui/docs/suite-build.md)
-to build and install the SDK once in a disposable workspace.
+In ZDE with the Zeal OS and VideoBoard SDKs installed, install ZUI through
+the Software Collection and build from this editor's root:
+
+```sh
+zde --no-tty deps install zui
+zde --no-tty cmake
+```
+
+`UI-PIN` names the exact SDK source revision used for this review. Use a
+catalog with that pin; for the unpublished LAN entry see the
+[review catalog setup](https://tmaster.local:13443/retro-lab/zeal-ui-lib/src/branch/feature/LAB-84-shared-editor-ui/docs/suite-build.md#software-collection-setup).
+ZDE sets `ZUI_PATH`; no manual path configuration is needed.
 
 The editor discovers `ZUI::Core` and `ZUI::SuiteTheme` through CMake.
 There is no source copy and no build-time dependency fetch. UI palette indices and
