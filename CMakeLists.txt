@@ -14,6 +14,8 @@ else()
     add_executable(ztme src/screen.c src/main.c src/map.c src/paths.c src/files.c)
 endif()
 target_compile_options(ztme PRIVATE --opt-code-speed)
+set_source_files_properties(src/map.c src/paths.c src/files.c src/screen.c
+    PROPERTIES COMPILE_OPTIONS "--opt-code-size;--max-allocs-per-node;12000")
 target_link_libraries(ztme PRIVATE zvb_gfx)
 add_subdirectory(zui)
 add_dependencies(ztme zeal_ui zeal_ui_suite)

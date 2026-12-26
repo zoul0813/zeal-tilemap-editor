@@ -202,13 +202,17 @@ static void side(void) {
 static const char *const tabs[]={"FILE","EDIT","TOOLS","TILES","VIEW","HELP"};
 static void tab(u8 i,u8 active) {
     zui_rect r={26+45*i,editor_ui.layout->header.y,i==5 ? 28 : 36,editor_ui.layout->header.h};
-    zui_menu_tab(&editor_ui,r,tabs[i],active);
+    if (active) zui_menu_tab(&editor_ui,r,tabs[i],1);
+    else {
+        zui_fill(&editor_ui,r,PANEL);
+        text(r.x+2,r.y+3,tabs[i],INK,PANEL);
+    }
 }
 static void bar(void) {
     zui_fill(&editor_ui,editor_ui.layout->header,PANEL);
     rect(0,11,320,5,BASE);
     text(2,3,"ZTME",ACCENT,PANEL);
-    for (u8 i=0;i<6;++i) text(28+45*i,3,tabs[i],INK,PANEL);
+    for (u8 i=0;i<6;++i) tab(i,0);
     text(279,3,!loaded ? "- BPP" : depth==4 ? "4 BPP" : "8 BPP",ACCENT,PANEL);
 }
 static void status(void) {

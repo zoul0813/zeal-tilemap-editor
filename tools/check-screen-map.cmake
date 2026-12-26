@@ -17,3 +17,9 @@ math(EXPR work_offset "0x${CMAKE_MATCH_1} & 0x3fff")
 if(work_offset GREATER 15872)
     message(FATAL_ERROR "File I/O buffer crosses a user page boundary")
 endif()
+
+# Reserve room for the native 256-byte canary and stack below the OS boundary.
+string(REGEX MATCH "[\n\r] +([0-9A-F]+) +s__HEAP +" entry "${symbols}")
+if(NOT entry OR 0x${CMAKE_MATCH_1} GREATER 0xfe00)
+    message(FATAL_ERROR "Tilemap editor leaves insufficient user stack space")
+endif()
