@@ -41,7 +41,7 @@ static void compose8(void) __naked {
         add hl,de
         exx
         ld de,(_pixels)
-        ld bc,(_remap)
+        ld bc,#_remap
         ld a,#64
     ztme_8_loop:
         .db 0x08 ; EX AF, AF alternate
@@ -54,8 +54,12 @@ static void compose8(void) __naked {
         inc hl
         inc de
         exx
+        ; Only the six palette indices used by the UI can be remapped.
+        cp #BASE
+        jr c,.+7
         ld l,a
-        ld h,b
+        ld h,#0
+        add hl,bc
         ld a,(hl)
         ld (de),a
         inc de
@@ -378,6 +382,8 @@ static void picker(void) {
     text(4,187,"ARROWS MOVE   PGUP/DN PAGE   ENTER APPLY   ESC CANCEL",INK,PANEL);
 }
 static void start_action(u8 a);
+void dispatch_key(u8 k);
+static void move_canvas(u8 nx,u8 ny,u8 op);
 static void menu_result(u8 result) {
     if (result==ZUI_MENU_OPEN) mode=MENU;
     else if (result!=ZUI_MENU_CLOSED) start_action(result);
@@ -386,16 +392,40 @@ static void menu_open(u8 tab) {
     held=0;mode=MENU;zui_dropdown_open(&editor_menu,&dropdown,tab);
 }
 static void mouse_poll(void) {
-    u8 previous=mouse.buttons;
+    static u8 stroke;
+    const u8 paint_buttons=MOUSE_BTN_LEFT | MOUSE_BTN_RIGHT;
+    u8 sy,pressed,previous=mouse.buttons;
+    u16 sx;
     if (!zui_mouse_poll(&mouse)) return;
-    if ((mouse.buttons&MOUSE_BTN_LEFT) && !(previous&MOUSE_BTN_LEFT)) {
-        if (mode==MENU)
-            menu_result(zui_dropdown_click(&editor_menu,&dropdown,mouse.x,mouse.y));
-        else if (mode==EDIT) {
-            u8 tab=zui_dropdown_tab_at(&editor_menu,mouse.x,mouse.y);
-            if (tab!=ZUI_MENU_CLOSED) menu_open(tab);
+    sx=mouse.x;sy=mouse.y;
+    pressed=mouse.buttons & ~previous & paint_buttons;
+    if (mode!=EDIT || !(mouse.buttons&paint_buttons) || pressed) stroke=0;
+    if (mode==MENU) {
+        if (pressed&MOUSE_BTN_LEFT)
+            menu_result(zui_dropdown_click(&editor_menu,&dropdown,sx,sy));
+    } else if (mode==PICKER) {
+        if ((pressed&MOUSE_BTN_LEFT) && sy>=20 && sy<180) {
+            u16 id=(pick&0xff80u)+((u8)(sy-20)/20)*16+sx/20;
+            if (id<limit()) { pick=id;dispatch_key('\n'); }
+        }
+    } else if (mode==EDIT) {
+        if (pressed&MOUSE_BTN_LEFT) {
+            u8 tab=zui_dropdown_tab_at(&editor_menu,sx,sy);
+            if (tab!=ZUI_MENU_CLOSED) { menu_open(tab);goto cursor; }
+            if (loaded && sx>=256 && sy>=22 && sy<62) {
+                start_action(BROWSE);
+                goto cursor;
+            }
+        }
+        if (loaded && sx<256 && sy>=16 && sy<176) {
+            u8 nx=left+((u8)sx>>4),ny=top+((u8)(sy-16)>>4);
+            if (nx<W && ny<H) {
+                if (pressed) stroke=(pressed&MOUSE_BTN_RIGHT) || tool ? 2 : 1;
+                if (stroke && (pressed || nx!=x || ny!=y)) move_canvas(nx,ny,stroke);
+            }
         }
     }
+cursor:
     if (mode!=EXACT) zui_mouse_show(&mouse);
 }
 static void help(void);
@@ -525,6 +555,23 @@ static void paint_cell(u8 op) {
         if (opaque) feedback=UNDER_FG;
     }
 }
+static void move_canvas(u8 nx,u8 ny,u8 op) {
+    u8 ox=x,oy=y,ol=left,ot=top,was_dirty=dirty;
+    x=nx;y=ny;
+    if (x<left) left=x;
+    if (x==left+VW) ++left;
+    if (y<top) top=y;
+    if (y==top+VH) ++top;
+    feedback=0;
+    if (op) paint_cell(op);
+    if (left!=ol || top!=ot) canvas();
+    else if (x!=ox || y!=oy) { cell(ox,oy);cell(x,y); }
+    else if (feedback!=UNCHANGED && feedback!=HIDDEN) cell(x,y);
+    if (x!=ox) num(161,193,x,PANEL);
+    if (y!=oy) num(188,193,y,PANEL);
+    if (!was_dirty && dirty) text(88,193,"*",CURSOR,PANEL);
+    cell_feedback();
+}
 void dispatch_key(u8 k) {
     int dx=(k==KB_RIGHT_ARROW)-(k==KB_LEFT_ARROW);
     int dy=(k==KB_DOWN_ARROW)-(k==KB_UP_ARROW);
@@ -603,28 +650,11 @@ void dispatch_key(u8 k) {
     if (dx || dy) {
         int nx=x+dx,ny=y+dy;
         if (nx<0 || nx>=W || ny<0 || ny>=H) return;
-        u8 ox=x,oy=y,ol=left,ot=top,was_dirty=dirty;
-        x=nx;y=ny;
-        if (x<left) left=x;
-        if (x==left+VW) ++left;
-        if (y<top) top=y;
-        if (y==top+VH) ++top;
-        feedback=0;
-        if (held) paint_cell(held);
-        if (left!=ol || top!=ot) canvas();
-        else { cell(ox,oy);cell(x,y); }
-        if (x!=ox) num(161,193,x,PANEL);
-        if (y!=oy) num(188,193,y,PANEL);
-        if (!was_dirty && dirty) text(88,193,"*",CURSOR,PANEL);
-        cell_feedback();
+        move_canvas(nx,ny,held);
     } else if (k==' ' || k=='\b') {
         u8 op=k=='\b' || tool ? 2 : 1;
         held=k==' ' && (visible&(1<<layer)) ? op : 0;
-        u8 was_dirty=dirty;
-        paint_cell(op);
-        if (feedback!=UNCHANGED && feedback!=HIDDEN) cell(x,y);
-        if (!was_dirty && dirty) text(88,193,"*",CURSOR,PANEL);
-        cell_feedback();
+        move_canvas(x,y,op);
     } else if (k=='\t') { held=feedback=0;layer^=1;side();cell_feedback(); }
     else if (k=='1' || k=='2') start_action(k=='1' ? SHOW_BG : SHOW_FG);
     else if (k=='p' || k=='e' || k=='i') start_action(k=='p' ? PEN : k=='e' ? ERASE : SAMPLE);
@@ -693,11 +723,7 @@ void poll(void) {
     if (running) mouse_poll();
 }
 int main(int argc,char **argv) {
-    // File I/O, chrome spans and tile compositing run in separate, synchronous
-    // phases. Reuse the 512-byte transfer scratch for the two source tiles;
-    // keep the output tile separate on the user stack for the banked blitter.
-    u8 tile_pixels[256];
-    render_pixels=work_pixels;pixels=tile_pixels;
+    render_pixels=work_pixels;pixels=files_canvas_buffer();
     if (ioctl(DEV_STDIN,KB_CMD_SET_MODE,(void *)(KB_MODE_RAW|KB_READ_NON_BLOCK))) return 1;
     screen_init();
     zui_mouse_open(&mouse,&editor_ui,cursor_transfer);

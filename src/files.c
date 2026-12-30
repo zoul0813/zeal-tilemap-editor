@@ -12,7 +12,15 @@ uint16_t error_cell;
 uint8_t error_layer,raw_collision;
 char map_name[MAP_PATH];
 static char art_name[MAP_PATH],pal_name[MAP_PATH];
-static char dest[MAP_PATH],art_next[MAP_PATH],pal_next[MAP_PATH];
+static char dest[MAP_PATH];
+/* File paths live only during a file operation. Canvas rendering uses this
+ * buffer after that operation has finished, leaving room on the Z80 stack. */
+static union {
+    struct { char art[MAP_PATH], pal[MAP_PATH]; } paths;
+    uint8_t pixels[256];
+} staging;
+#define art_next staging.paths.art
+#define pal_next staging.paths.pal
 static MapInfo next;
 static uint8_t pages[4],allocated;
 #define bytes_work work_pixels
@@ -21,6 +29,8 @@ static const char missing_art[]="CHECK TILESET PATH, SIZE AND DEPTH";
 static const char missing_pal[]="CHECK PALETTE PATH AND SIZE";
 static const char changed[]="LINKED ASSET CHANGED - RELINK TO ACCEPT";
 static const char bad_path[]="INVALID PATH OR FILE EXTENSION";
+
+uint8_t *files_canvas_buffer(void) { return staging.pixels; }
 
 static uint8_t absolute(const char *path,char *out) {
     char cwd[MAP_PATH];
@@ -252,6 +262,12 @@ static uint8_t copy(const char *src,const char *dst,uint32_t len,uint8_t trunc) 
     fail|=close(out);
     return !fail && !len;
 }
+static void temporary_path(char *out,const char *path,char kind) {
+    strcpy(out,path);
+    out+=strlen(out);
+    out[-2]=kind;
+    out[-1]=0;
+}
 const char *files_save(const char *path) {
     uint32_t len,old=0;
     if (!absolute(path,dest) || !path_suffix(dest,".ztme")) return bad_path;
@@ -259,9 +275,8 @@ const char *files_save(const char *path) {
     if (!path_relative(dest,art_name,next.art) || (*pal_name && !path_relative(dest,pal_name,next.pal)))
         return "SAVE BESIDE ASSET DRIVE OR RELINK ASSETS";
     if (!*pal_name) next.pal[0]=0;
-    strcpy(art_next,dest);strcpy(pal_next,dest);
-    strcpy(art_next+strlen(art_next)-4,"ztt");
-    strcpy(pal_next+strlen(pal_next)-4,"ztb");
+    temporary_path(art_next,dest,'t');
+    temporary_path(pal_next,dest,'b');
     if (!absent(art_next) || !absent(pal_next)) return "KEEP OR MOVE EXISTING .ZTT/.ZTB FIRST";
     uint8_t exists=!absent(dest);
     if (exists && (!file_size(dest,&old) || old>65536UL)) return "CANNOT BACK UP EXISTING DESTINATION";

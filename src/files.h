@@ -1,5 +1,6 @@
 #pragma once
 #include "map.h"
+uint8_t *files_canvas_buffer(void);
 
 extern MapPlanes document;
 extern MapInfo info;
