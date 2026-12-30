@@ -211,14 +211,16 @@ def dense(depth):
     for tab, (mx, width, rows) in enumerate(bounds):
         s.key('F10','menu-open')
         for _ in range(tab): s.key('RIGHT','menu-switch')
-        s.expect(menu_tab=tab)
+        s.expect(dropdown=(tab,0))
         s.frame(f'tab{tab}')
         if tab in (0,5):
-            s.key('LEFT' if tab == 0 else 'RIGHT');s.expect(menu_tab=tab)
+            forward, back = ('LEFT','RIGHT') if tab == 0 else ('RIGHT','LEFT')
+            s.key(forward);s.expect(dropdown=(5-tab,0))
+            s.key(back);s.expect(dropdown=(tab,0))
         if tab == 0:
-            s.key('UP');s.expect(choice=0)
+            s.key('UP');s.expect(dropdown=(0,4))
             for _ in range(5): s.key('DOWN','menu-row')
-            s.expect(choice=4)
+            s.expect(dropdown=(0,4))
         s.key('ESC','menu-dismiss');s.frame(f'restored{tab}')
     s.key('PAGE_UP');s.expect(brush=(0,0))
     s.key('PAGE_DOWN');s.expect(brush=(1,0));s.frame('brush-next')

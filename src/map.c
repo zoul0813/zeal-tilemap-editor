@@ -4,6 +4,7 @@
 #define MIN(a,b) ((a)<(b) ? (a) : (b))
 enum { OMITTED, DENSE, MASKED };
 #ifdef __SDCC
+#include "screen.h"
 extern uint8_t work_pixels[512];
 #define bitmap work_pixels
 #define chunk (work_pixels+MAP_BITS)
@@ -19,11 +20,25 @@ void map_setbit(uint8_t *p,uint16_t n,uint8_t value) {
     uint8_t m=1u<<(n&7);
     if (value) p[n>>3]|=m; else p[n>>3]&=~m;
 }
+static uint8_t low_tile(const MapPlanes *p,uint8_t layer,uint16_t n) {
+#ifdef __SDCC
+    return layer ? bank_byte(p->foreground_page,MAP_LOW(1)+n) : p->low[n];
+#else
+    return p->low[layer][n];
+#endif
+}
 uint16_t map_tile(const MapPlanes *p,uint8_t layer,uint16_t n) {
-    return p->low[layer][n] | ((uint16_t)map_bit(p->high[layer],n)<<8);
+    return low_tile(p,layer,n) | ((uint16_t)map_bit(p->high[layer],n)<<8);
 }
 void map_paint(MapPlanes *p,uint8_t layer,uint16_t n,uint16_t id,uint8_t present) {
+#ifdef __SDCC
+    if (layer) {
+        uint8_t low=id;
+        bank_copy(p->foreground_page,MAP_LOW(1)+n,&low,1,1);
+    } else p->low[n]=id;
+#else
     p->low[layer][n]=id;
+#endif
     map_setbit(p->high[layer],n,id>>8);
     if (layer) map_setbit(p->occupied,n,present);
 }
@@ -66,7 +81,7 @@ static uint8_t save_layer(MapStream *out,const MapPlanes *p,uint8_t l,uint8_t en
     if (enc==MASKED && !out->write(out->context,bitmap,bitsize(n))) return 0;
     uint8_t used=0;
     for (uint16_t i=0;i<n;++i) if (selected(enc,i)) {
-        chunk[used++]=p->low[l][i];
+        chunk[used++]=low_tile(p,l,i);
         if (used==CHUNK_LEN) {
             if (!out->write(out->context,chunk,used)) return 0;
             used=0;

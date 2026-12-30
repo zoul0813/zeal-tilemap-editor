@@ -86,16 +86,45 @@ void bank_copy(u8 page, u16 offset, void *data, u16 n, u8 put) {
     if (overlaps_window(data,n)) bounced_copy(page,offset,data,n,put);
     else mapped_copy(page,offset,data,n,put);
 }
-static void row(u16 a, const u8 *p, u16 n) {
+// A = page, DE = offset. Read a single byte with the user aperture mapped.
+u8 bank_byte(u8 page, u16 offset) __naked {
+    (void)page;(void)offset;
+    __asm
+        ld l,a
+        call _page2
+        ld h,a
+        ld a,l
+        out (_mmu_write),a
+        set 7,d
+        ld a,(de)
+        ld l,a
+        ld a,h
+        out (_mmu_write),a
+        ld a,l
+        ret
+    __endasm;
+}
+static void row_copy(u16 a, void *data, u16 n, u8 store) {
+    u8 *p=data;
     u16 off = a & 16383, room = 16384 - off;
     u8 page = FB + (a >> 14);
     if (n > room) {
-        bank_copy(page++, off, (void *)p, room, 1);
+        bank_copy(page++, off, p, room, store);
         p += room;
         n -= room;
         off = 0;
     }
-    bank_copy(page, off, (void *)p, n, 1);
+    bank_copy(page, off, p, n, store);
+}
+static void row(u16 a, const u8 *p, u16 n) { row_copy(a,(void *)p,n,1); }
+void cursor_transfer(void *target, u16 x, u16 y, u8 w, u8 h, u8 *data, u8 store) {
+    u16 a=y*320u+x;
+    (void)target;
+    while (h--) {
+        row_copy(a,data,w,store);
+        data+=8;
+        a+=320;
+    }
 }
 // HL = framebuffer offset, DE = 256-byte tile. Aligned scanlines:
 // copy exactly 16 pixels, restoring the borrowed page at the end.

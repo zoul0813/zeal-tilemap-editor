@@ -59,7 +59,9 @@ The canvas shows the composition of visible BG and FG. An opaque foreground tile
 
 BG cells always have a tile ID. Erasing BG assigns the configured fill tile (initially tile 0); use **F10 → Edit → Background Fill** to choose the fill for later erases. Changing the setting does not repaint existing cells. FG cells have separate occupancy, so no tile ID—including 0 or 255—means empty in `.ztme`. **NO CHANGE** indicates an operation would leave the cell unchanged; **BG UNDER FG** may indicate a BG edit obscured by opaque FG.
 
-**F3** opens the paged brush browser and returns to the same canvas position. **Home/End** select the first/last tile ID. **G** toggles the grid; **F5** shows exact palette colors while respecting layer visibility. Normal editing reserves six display colors for the UI and may approximate conflicting artwork colors onscreen; this display approximation does not change stored IDs or palette data. **F10** opens menus: left/right switches menus, up/down selects commands, arrows stop at the ends, Enter activates and Esc closes. **F1** opens help.
+**F3** opens the paged brush browser and returns to the same canvas position. **Home/End** select the first/last tile ID. **G** toggles the grid. **F5** shows exact palette colors while respecting layer visibility. Normal editing reserves six display colors for the UI and may approximate conflicting artwork colors onscreen. The stored IDs and palette data retain their original values.
+
+Open menus with **F10** or click a tab with a ZealOS `#MOUS` mouse. Left/Right switches tabs and Up/Down selects commands, wrapping at the ends. Enter or a click activates the selected command. Esc, F10, or a click outside closes the menu. **F1** opens help.
 
 ## Open maps and linked art
 

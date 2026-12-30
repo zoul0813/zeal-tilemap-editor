@@ -14,11 +14,11 @@ else()
     add_executable(ztme src/screen.c src/main.c src/map.c src/paths.c src/files.c)
 endif()
 target_compile_options(ztme PRIVATE --opt-code-speed)
-set_source_files_properties(src/map.c src/paths.c src/files.c src/screen.c
+set_source_files_properties(src/main.c src/map.c src/paths.c src/files.c src/screen.c
     PROPERTIES COMPILE_OPTIONS "--opt-code-size;--max-allocs-per-node;12000")
 target_link_libraries(ztme PRIVATE zvb_gfx)
 zos_use(zui)
-find_package(ZUI CONFIG REQUIRED COMPONENTS SuiteTheme)
+find_package(ZUI CONFIG REQUIRED COMPONENTS SuiteTheme Dropdown)
 target_link_libraries(ztme PRIVATE ZUI::Core ZUI::SuiteTheme)
 zos_add_outputs(ztme)
 # The screen module must run in page 1 while it temporarily maps page 2.

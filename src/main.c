@@ -1,5 +1,6 @@
 #include "suite_ui.h"
 #include "screen.h"
+#include "zeal_ui_mouse.h"
 #include "files.h"
 #include <string.h>
 #include <zos_sys.h>
@@ -24,7 +25,7 @@ u16 brush,pick;
 static u8 running=1,show_pos;
 static u16 limit(void) { return info.count; }
 static u16 tile(u8 l,u16 n) {
-    u16 low=document.low[l][n];
+    u16 low=l ? bank_byte(document.foreground_page,MAP_LOW(1)+n) : document.low[n];
     return depth==8 ? low : low | ((u16)map_bit(document.high[l],n)<<8);
 }
 static void read_tile(u16 n,u8 *p) { files_tile(n,p); }
@@ -199,20 +200,20 @@ static void side(void) {
     text(270,113,visible&2 ? "FG ON  2" : "FG OFF 2",INK,PANEL);
     text(263,132,"TAB LAYER",ACCENT,PANEL);
 }
-static const char *const tabs[]={"FILE","EDIT","TOOLS","TILES","VIEW","HELP"};
-static void tab(u8 i,u8 active) {
-    zui_rect r={26+45*i,editor_ui.layout->header.y,i==5 ? 28 : 36,editor_ui.layout->header.h};
-    if (active) zui_menu_tab(&editor_ui,r,tabs[i],1);
-    else {
-        zui_fill(&editor_ui,r,PANEL);
-        text(r.x+2,r.y+3,tabs[i],INK,PANEL);
-    }
-}
+static const zui_dropdown_tab tabs[] = {
+    {"FILE",26,36,0,5}, {"EDIT",71,36,5,3}, {"TOOLS",116,36,8,3},
+    {"TILES",161,36,11,4}, {"VIEW",206,36,15,4}, {"HELP",251,28,19,1}
+};
+static void menu_item(u8 index, zui_dropdown_item *item);
+static void menu_restore(const zui_rect *r);
+static const zui_dropdown_bar editor_menu = {&editor_ui, tabs, menu_item, menu_restore, 6, 0};
+zui_dropdown dropdown;
+static zui_mouse mouse;
 static void bar(void) {
     zui_fill(&editor_ui,editor_ui.layout->header,PANEL);
     rect(0,11,320,5,BASE);
     text(2,3,"ZTME",ACCENT,PANEL);
-    for (u8 i=0;i<6;++i) tab(i,0);
+    zui_dropdown_tabs(&editor_menu);
     text(279,3,!loaded ? "- BPP" : depth==4 ? "4 BPP" : "8 BPP",ACCENT,PANEL);
 }
 static void status(void) {
@@ -266,8 +267,6 @@ static const char *raw_import[]={"LAYER .ZTM","FOREGROUND EMPTY BYTE - BLANK LIT
 static const char *raw_export[]={"NEW BACKGROUND .ZTM","NEW FOREGROUND .ZTM","FOREGROUND EMPTY BYTE - DEFAULT 255"};
 static const char *save_labels[]={"MAP .ZTME"};
 static const char *relink_labels[]={"TILESET .ZTS","PALETTE .ZTP - BLANK AUTO / - DEFAULT"};
-u8 choice,menu_tab;
-static u8 dropdown_width;
 static u8 action,field,picking_fill,shift,ctrl,question;
 static char form_paths[3][MAP_PATH], values[4][4];
 static const char *message;
@@ -365,6 +364,27 @@ static void picker(void) {
     rect(0,184,320,16,PANEL);
     text(4,187,"ARROWS MOVE   PGUP/DN PAGE   ENTER APPLY   ESC CANCEL",INK,PANEL);
 }
+static void start_action(u8 a);
+static void menu_result(u8 result) {
+    if (result==ZUI_MENU_OPEN) mode=MENU;
+    else if (result!=ZUI_MENU_CLOSED) start_action(result);
+}
+static void menu_open(u8 tab) {
+    held=0;mode=MENU;zui_dropdown_open(&editor_menu,&dropdown,tab);
+}
+static void mouse_poll(void) {
+    u8 previous=mouse.buttons;
+    if (!zui_mouse_poll(&mouse)) return;
+    if ((mouse.buttons&MOUSE_BTN_LEFT) && !(previous&MOUSE_BTN_LEFT)) {
+        if (mode==MENU)
+            menu_result(zui_dropdown_click(&editor_menu,&dropdown,mouse.x,mouse.y));
+        else if (mode==EDIT) {
+            u8 tab=zui_dropdown_tab_at(&editor_menu,mouse.x,mouse.y);
+            if (tab!=ZUI_MENU_CLOSED) menu_open(tab);
+        }
+    }
+    if (mode!=EXACT) zui_mouse_show(&mouse);
+}
 static void help(void);
 static void start_action(u8 a) {
     held=0;action=a;
@@ -440,43 +460,26 @@ static void apply_form(u8 yes) {
     restore();
     if (action==EXPORT) notice("EXPORTED BOTH RAW LAYERS",0,0);
 }
-static const u8 offsets[]={0,5,8,11,15,19,20};
 static const u8 commands[]={NEW,OPEN,SAVE,SAVE_AS,QUIT,IMPORT,EXPORT,FILL,PEN,ERASE,SAMPLE,
                             BROWSE,PREV_TILE,NEXT_TILE,RELINK,SHOW_BG,SHOW_FG,GRID,COLORS,GUIDE};
 static const char *const shortcuts[]={"N","O","F2","A","Q","","","","P","E","I","F3","PgUp","PgDn","","1","2","G","F5","F1"};
-static u8 menu_width(void) {
-    u8 width=0;
-    for (u8 i=offsets[menu_tab];i<offsets[menu_tab+1];++i) {
-        u8 keylen=strlen(shortcuts[i]);
-        u8 w=15+6*(strlen(menu_items[commands[i]])+(keylen ? keylen+2 : 0));
-        if (w>width) width=w;
+static void menu_item(u8 index, zui_dropdown_item *item) {
+    u8 a=commands[index];
+    item->command=a;
+    item->label=menu_items[a];
+    item->shortcut=shortcuts[index];
+    item->checked=(a==SHOW_BG && (visible&1)) || (a==SHOW_FG && (visible&2)) ||
+        (a==GRID && grid) || (a==PEN && !tool) || (a==ERASE && tool);
+}
+static void menu_restore(const zui_rect *r) {
+    u16 px=r->x,end=px+r->w,stop=r->y+r->h;
+    mode=EDIT;
+    zui_fill(&editor_ui,*r,BASE);
+    if (!loaded) {
+        text(18,44,"N: NEW MAP   O: OPEN MAP",INK,BASE);
+        text(18,59,"LINK ART FROM ZEAL SPRITE EDITOR",ACCENT,BASE);
+        return;
     }
-    return width;
-}
-static void menu_geometry(zui_rect *r,u8 first,u8 count) {
-    zui_menu_rect(&editor_ui,r,26+45*menu_tab,dropdown_width,first,count);
-}
-static void menu_row(u8 i) {
-    zui_rect r;
-    u8 a=commands[i];
-    menu_geometry(&r,i-offsets[menu_tab],1);
-    zui_menu_row(&editor_ui,r,menu_items[a],shortcuts[i],
-        (a==SHOW_BG && (visible&1)) || (a==SHOW_FG && (visible&2)) ||
-        (a==GRID && grid) || (a==PEN && !tool) || (a==ERASE && tool),i==choice);
-}
-static void menu(void) {
-    dropdown_width=menu_width();
-    tab(menu_tab,1);
-    for (u8 i=offsets[menu_tab];i<offsets[menu_tab+1];++i) menu_row(i);
-}
-static void menu_restore(void) {
-    zui_rect r;
-    u16 px,end,stop;
-    menu_geometry(&r,0,offsets[menu_tab+1]-offsets[menu_tab]);
-    px=r.x;end=px+r.w;stop=r.y+r.h;
-    mode=EDIT;tab(menu_tab,0);
-    zui_fill(&editor_ui,r,BASE);
-    if (!loaded) { redraw();return; }
     if (end>256) side();
     for (u8 cy=top;cy<H && 16+(cy-top)*16<stop;++cy)
         for (u8 cx=left+px/16;cx<W && cx<left+VW && (u16)(cx-left)*16<end;++cx) cell(cx,cy);
@@ -554,15 +557,10 @@ void dispatch_key(u8 k) {
     if (mode==EXACT) { screen_palette(0);restore();return; }
     if (mode==HELP) { if (k==KB_ESC || k==KB_F1 || k=='\n') restore();return; }
     if (mode==MENU) {
-        if (k==KB_ESC || k==KB_F10) menu_restore();
-        else if (k=='\n') { u8 a=commands[choice];menu_restore();start_action(a); }
-        else if (dx && ((dx<0 && menu_tab>0) || (dx>0 && menu_tab<5))) { menu_restore();menu_tab+=dx;choice=offsets[menu_tab];mode=MENU;menu(); }
-        else if (dy) {
-            u8 old=choice,first=offsets[menu_tab],last=offsets[menu_tab+1]-1;
-            if (dy>0 && choice<last) ++choice;
-            if (dy<0 && choice>first) --choice;
-            if (old!=choice) { menu_row(old);menu_row(choice); }
-        }
+        if (k!=KB_ESC && k!=KB_F10 && k!='\n' && !dx && !dy) return;
+        menu_result(zui_dropdown_key(&editor_menu,&dropdown,k==KB_ESC || k==KB_F10 ? ZUI_MENU_CANCEL :
+            k=='\n' ? ZUI_MENU_ACCEPT : dx<0 ? ZUI_MENU_LEFT : dx>0 ? ZUI_MENU_RIGHT :
+            dy<0 ? ZUI_MENU_UP : ZUI_MENU_DOWN));
         return;
     }
     if (mode==PICKER) {
@@ -586,7 +584,7 @@ void dispatch_key(u8 k) {
     if (k=='n') { start_action(NEW);return; }
     if (k=='o') { start_action(OPEN);return; }
     if (k=='q' || k==KB_ESC) { start_action(QUIT);return; }
-    if (k==KB_F10) { held=0;menu_tab=choice=0;mode=MENU;menu();return; }
+    if (k==KB_F10) { menu_open(0);return; }
     if (k==KB_F1) { start_action(GUIDE);return; }
     if (!loaded) return;
     if (k=='a' || k==KB_F2) { start_action(k=='a' ? SAVE_AS : SAVE);return; }
@@ -639,10 +637,11 @@ void poll(void) {
         if (k==KB_RELEASED) { released=1;continue; }
         if (k==KB_LEFT_SHIFT || k==KB_RIGHT_SHIFT) shift=!released;
         else if (k==KB_LEFT_CTRL || k==KB_RIGHT_CTRL) ctrl=!released;
-        else if (!released) dispatch_key(k);
+        else if (!released) { zui_mouse_hide(&mouse);dispatch_key(k); }
         else if (k==' ') held=0;
         released=0;
     }
+    if (running) mouse_poll();
 }
 int main(int argc,char **argv) {
     // File I/O, chrome spans and tile compositing run in separate, synchronous
@@ -652,10 +651,12 @@ int main(int argc,char **argv) {
     render_pixels=work_pixels;pixels=tile_pixels;
     if (ioctl(DEV_STDIN,KB_CMD_SET_MODE,(void *)(KB_MODE_RAW|KB_READ_NON_BLOCK))) return 1;
     screen_init();
+    zui_mouse_open(&mouse,&editor_ui,cursor_transfer);
     const char *error=argc && argv[0] && *argv[0] ? files_open(argv[0],"","") : 0;
     redraw();
     if (error) notice(error,0,0);
     while (running) poll();
+    zui_mouse_close(&mouse);
     files_release();
     screen_exit();
     ioctl(DEV_STDIN,KB_CMD_SET_MODE,(void *)KB_MODE_COOKED);

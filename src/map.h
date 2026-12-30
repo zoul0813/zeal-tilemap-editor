@@ -6,7 +6,14 @@ enum { MAP_W=80, MAP_H=40, MAP_N=MAP_W*MAP_H, MAP_BITS=MAP_N/8,
        MAP_PATH=128, MAP_HEADER=26 };
 
 typedef struct {
+#ifdef __SDCC
+    /* Keep the background bytes and masks resident. An open document owns
+       its foreground bytes in a ZealOS page at MAP_LOW(1). */
+    uint8_t low[MAP_N];
+    uint8_t foreground_page;
+#else
     uint8_t low[2][MAP_N];
+#endif
     uint8_t high[2][MAP_BITS];
     uint8_t occupied[MAP_BITS];
 } MapPlanes;

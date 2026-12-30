@@ -51,6 +51,7 @@ void files_tile(uint16_t id,uint8_t *data) {
     else memset(data,0,len);
 }
 void files_release(void) {
+    if (loaded) pfree(document.foreground_page);
     while (allocated) pfree(pages[--allocated]);
     art_ready=0;
 }
@@ -155,9 +156,16 @@ const char *files_new(const char *art,const char *pal,uint8_t w,uint8_t h,uint8_
     memset(&next,0,sizeof(next));
     next.width=w;next.height=h;next.depth=depth;next.bank=bank;next.count=1;
     if (!map_valid(&next)) return "INVALID MAP DIMENSIONS OR DEPTH";
+    uint8_t page=document.foreground_page;
+    if (!loaded && palloc(&page)) return "NOT ENOUGH RAM FOR FOREGROUND";
     const char *e=load_assets(0,1);
-    if (e) return e;
+    if (e) {
+        if (!loaded) pfree(page);
+        return e;
+    }
     memset(&document,0,sizeof(document));
+    /* Empty foreground cells have no tile ID until painted or imported. */
+    document.foreground_page=page;
     info=next;map_name[0]=0;loaded=dirty=1;
     return 0;
 }
@@ -207,15 +215,15 @@ const char *files_open(const char *path,const char *art_override,const char *pal
             else if (!*next.pal) pal_next[0]=0;
             if (!e) e=load_assets(!*art_override,*art_override ? stage_required(page,&next) : next.count);
             if (!e) {
-                // Only used portions of staging were initialized by the codec.
-                memset(&document,0,sizeof(document));
+                // Keep the staged foreground bytes and move the hot data into RAM.
+                if (loaded) pfree(document.foreground_page);
+                document.foreground_page=page;
                 uint16_t n=(uint16_t)next.width*next.height,b=(n+7)>>3;
-                for (uint8_t l=0;l<2;++l) {
-                    stage_read(&page,MAP_LOW(l),document.low[l],n);
-                    stage_read(&page,MAP_HIGH(l),document.high[l],b);
-                }
+                stage_read(&page,MAP_LOW(0),document.low,n);
+                for (uint8_t l=0;l<2;++l) stage_read(&page,MAP_HIGH(l),document.high[l],b);
                 stage_read(&page,MAP_OCC,document.occupied,b);
                 info=next;strcpy(map_name,dest);loaded=1;dirty=*art_override!=0;
+                return 0;
             }
         }
     }
@@ -295,11 +303,17 @@ const char *files_import(const char *path,uint8_t layer,int16_t empty) {
     }
     if (f>=0 && close(f) && !e) e="RAW CLOSE FAILED - MAP UNCHANGED";
     if (!e) {
-        stage_read(&page,0,document.low[layer],n);
         memset(document.high[layer],0,MAP_BITS);
-        if (layer) for (uint16_t i=0;i<n;++i) {
-            uint8_t value=document.low[layer][i];
-            map_paint(&document,1,i,value,value!=empty);
+        if (!layer) stage_read(&page,0,document.low,n);
+        else {
+            for (uint16_t a=0;a<n;) {
+                uint16_t len=n-a>sizeof(bytes_work) ? sizeof(bytes_work) : n-a;
+                stage_read(&page,a,bytes_work,len);
+                for (uint16_t i=0;i<len;++i)
+                    map_setbit(document.occupied,a+i,bytes_work[i]!=empty);
+                stage_write(&document.foreground_page,MAP_LOW(1)+a,bytes_work,len);
+                a+=len;
+            }
         }
         dirty=1;
     }
@@ -318,7 +332,12 @@ static uint8_t export_layer(const char *path,uint8_t layer,uint8_t marker,uint16
     uint8_t ok=1;
     for (uint16_t a=0;ok && a<n;) {
         uint16_t len=n-a>sizeof(bytes_work) ? sizeof(bytes_work) : n-a;
-        for (uint16_t i=0;i<len;++i) bytes_work[i]=layer && !map_bit(document.occupied,a+i) ? marker : document.low[layer][a+i];
+        if (!layer) memcpy(bytes_work,document.low+a,len);
+        else {
+            stage_read(&document.foreground_page,MAP_LOW(1)+a,bytes_work,len);
+            for (uint16_t i=0;i<len;++i)
+                if (!map_bit(document.occupied,a+i)) bytes_work[i]=marker;
+        }
         ok=io(f,bytes_work,len,1);a+=len;
     }
     return !close(f) && ok;
