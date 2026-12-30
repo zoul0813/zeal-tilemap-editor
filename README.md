@@ -142,7 +142,6 @@ zde --no-tty deps install zui
 zde --no-tty cmake
 ```
 
-`UI-PIN` names the exact SDK source revision. Use a catalog with that pin.
 See the [Software Collection setup](https://tmaster.local:13443/retro-lab/zeal-ui-lib/src/docs/suite-build.md#software-collection-setup).
 ZDE sets `ZUI_PATH`; no manual path configuration is needed.
 
