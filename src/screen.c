@@ -10,6 +10,8 @@ static void suite_init(void);
 
 #define FB (VID_MEM_TILESET_ADDR >> 14)
 #define PAL (VID_MEM_PHYS_ADDR_START >> 14)
+/* Keep the shell palette beyond the 320x200 bitmap's visible scanlines. */
+#define SAVED_PALETTE_OFFSET (320u * 200u - 3u * 16384u)
 // Borrow user page 2, not the kernel's page 0. The stock PIO ISR
 // samples the keyboard pin on entry; masking interrupts during a copy can
 // outlast that pulse. Keep this module's mapped routines in page 1 and
@@ -27,7 +29,7 @@ static u8 page2(void) __naked {
 static gfx_context gfx;
 // File I/O transfers must not cross a user page boundary.
 u8 work_pixels[512];
-static u16 saved[256], colors[256];
+static u16 colors[256];
 static u8 remap_storage[511];
 u8 *remap;
 
@@ -252,7 +254,7 @@ void screen_init(void) {
     suite_init();
     // The 8bpp compositing loop uses the index directly as the low byte.
     remap=(u8 *)(((u16)remap_storage+255u)&0xff00u);
-    bank_copy(PAL, VID_MEM_PALETTE_OFFSET, saved, sizeof(saved), 0);
+    bank_copy(PAL, VID_MEM_PALETTE_OFFSET, work_pixels, sizeof(colors), 0);
     for (u16 i=0; i<256; ++i) {
         u8 n = i * 181u;
         colors[i] = ((u16)(n >> 5) * 31 / 7 << 11) |
@@ -260,12 +262,14 @@ void screen_init(void) {
     }
     gfx_enable_screen(0);
     gfx_initialize(ZVB_CTRL_VID_MODE_BITMAP_320_MODE, &gfx);
+    bank_copy(FB+3,SAVED_PALETTE_OFFSET,work_pixels,sizeof(colors),1);
     for (u16 i=0;i<BASE;++i) remap[i]=i;
     fit_ui_colors();screen_palette(0);
     gfx_enable_screen(1);
 }
 void screen_exit(void) {
-    bank_copy(PAL, VID_MEM_PALETTE_OFFSET, saved, sizeof(saved), 1);
+    bank_copy(FB+3,SAVED_PALETTE_OFFSET,work_pixels,sizeof(colors),0);
+    bank_copy(PAL,VID_MEM_PALETTE_OFFSET,work_pixels,sizeof(colors),1);
     ioctl(DEV_STDOUT, CMD_RESET_SCREEN, 0);
 }
 // 5x7 columns from zoul0813/zeal-sprite-editor, a4e0008, src/video.c.
