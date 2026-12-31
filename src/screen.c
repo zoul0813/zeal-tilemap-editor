@@ -1,5 +1,5 @@
 #include "suite_ui.h"
-#include "zeal_ui_suite.h"
+#include "zeal_ui_dark.h"
 static void suite_init(void);
 #include "screen.h"
 #include <string.h>
@@ -250,7 +250,7 @@ void screen_palette(u8 exact) {
     for (u16 i=BASE;i<256;++i) remap[i]=exact ? i : ui_color_map[i-BASE];
     /* The artwork colors below BASE are already installed in either mode. */
     bank_copy(PAL,VID_MEM_PALETTE_OFFSET+BASE*2,
-              exact ? art_ui_colors : (void *)zui_suite_theme.rgb565,sizeof(art_ui_colors),1);
+              exact ? art_ui_colors : (void *)zui_dark_theme.rgb565,sizeof(art_ui_colors),1);
     bank_copy(FB+3, 16383, &border, 1, 1);
 }
 void screen_init(void) {
@@ -310,7 +310,7 @@ static void adapter_write(void *target, uint16_t x, uint16_t y, const uint8_t *d
     row(y * 320u + x, data, w);
 }
 static const zui_renderer adapter = {adapter_fill, adapter_write, 0};
-static void suite_init(void) { zui_init(&editor_ui, &zui_suite_theme, &adapter, 0, 320, 200, work_pixels, 320); }
+static void suite_init(void) { zui_init(&editor_ui, &zui_dark_theme, &adapter, 0, 320, 200, work_pixels, 320); }
 void text(uint16_t x, uint8_t y, const char *s, u8 ink, u8 paper) {
     zui_label(&editor_ui, x, y, s, ink, paper);
 }

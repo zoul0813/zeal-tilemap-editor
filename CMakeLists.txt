@@ -18,8 +18,8 @@ set_source_files_properties(src/main.c src/map.c src/paths.c src/files.c src/scr
     PROPERTIES COMPILE_OPTIONS "--opt-code-size;--max-allocs-per-node;12000")
 target_link_libraries(ztme PRIVATE zvb_gfx)
 zos_use(zui)
-find_package(ZUI CONFIG REQUIRED COMPONENTS SuiteTheme Dropdown Forms)
-target_link_libraries(ztme PRIVATE ZUI::Core ZUI::SuiteTheme)
+find_package(ZUI CONFIG REQUIRED COMPONENTS DarkTheme Dropdown Forms)
+target_link_libraries(ztme PRIVATE ZUI::Core ZUI::DarkTheme)
 zos_add_outputs(ztme)
 # The screen module must run in page 1 while it temporarily maps page 2.
 add_custom_command(TARGET ztme POST_BUILD
