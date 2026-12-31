@@ -38,7 +38,7 @@ The suite ZIP uses the same map bytes under `suite.ztme`. To start without a map
 | F1 / F10 | Help / menus |
 | N / O | New / Open map |
 | F2 / A | Save / Save As |
-| Q / Esc | Quit / cancel; confirm unsaved changes |
+| Q / Esc | Quit / cancel the current dialog or stroke |
 
 
 ## Make a map

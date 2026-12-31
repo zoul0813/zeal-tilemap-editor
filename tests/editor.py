@@ -29,8 +29,11 @@ class Scenario:
         self.commands=[]
     def send(self,*c): self.commands.extend(c)
     def key(self,k,cycles=35_000_000):
+        # Form submission waits for quiet video frames after Enter.
+        settle = 'run 1200000' if k == 'ENTER' else 'run 350000'
+        ready = f'until _poll {cycles}' if k == 'ENTER' else 'until _poll 1000000'
         self.send('press '+k,'until _dispatch_key 1500000',f'until _poll {cycles}',
-                  'release '+k,'run 350000','until _poll 1000000')
+                  'release '+k,settle,ready)
     def type(self,text):
         for c in text:
             if c==':':

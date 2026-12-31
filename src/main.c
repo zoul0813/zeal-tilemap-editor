@@ -424,6 +424,15 @@ static void mouse_poll(void) {
                 if (stroke && (pressed || nx!=x || ny!=y)) move_canvas(nx,ny,stroke);
             }
         }
+    } else if ((pressed&MOUSE_BTN_LEFT) && (mode==HELP || mode==EXACT)) {
+        dispatch_key(KB_ESC);
+    } else if ((pressed&MOUSE_BTN_LEFT) && (mode==FORM || mode==NOTICE || mode==CONFIRM)) {
+        u8 row=mode==FORM ? 180 : mode==NOTICE ? 115 : 113;
+        if ((u8)(sy-row)<12) {
+            if (sx>=16 && sx<100) dispatch_key(mode==CONFIRM ? 'y' : '\n');
+            else if (mode==FORM ? sx>=208 && sx<296 : mode==CONFIRM && sx>=186 && sx<298)
+                dispatch_key(KB_ESC);
+        }
     }
 cursor:
     if (mode!=EXACT) zui_mouse_show(&mouse);
@@ -528,16 +537,19 @@ static void menu_restore(const zui_rect *r) {
         for (u8 cx=left+px/16;cx<W && cx<left+VW && (u16)(cx-left)*16<end;++cx) cell(cx,cy);
 }
 static void help(void) {
+    static const char *const lines[]={
+        "ARROWS MOVE   SPACE PAINT   BKSP ERASE",
+        "TAB LAYER   I SAMPLE   1 BG / 2 FG",
+        "F3 TILES   PGUP / PGDN STEP",
+        "F5 EXACT   G GRID   F10 MENU",
+        "N NEW   O OPEN   F2 SAVE   A SAVE AS",
+        "FILL SETS THE BACKGROUND ERASER TILE",
+        "RAW IMPORT USES LITERAL IDS BY DEFAULT"
+    };
     panel(17,158,"KEYS");
-    text(16,39,"ARROWS MOVE AND SCROLL - SPACE PAINT",INK,PANEL);
-    text(16,52,"BACKSPACE ERASE - HOLD SPACE WITH ARROWS",INK,PANEL);
-    text(16,65,"TAB LAYER - I SAMPLE TILE - 1 BG / 2 FG",INK,PANEL);
-    text(16,78,"F3 BROWSE - PGUP PREV TILE / PGDN NEXT TILE",INK,PANEL);
-    text(16,91,"F5 EXACT PALETTE - G GRID - F10 MAP MENU",INK,PANEL);
-    text(16,104,"N NEW - O OPEN - F2 SAVE - A SAVE AS",INK,PANEL);
-    text(16,117,"FILL TILE CHANGES FUTURE BACKGROUND ERASES",INK,PANEL);
-    text(16,130,"RAW IMPORT IS LITERAL UNLESS YOU SET A MARKER",INK,PANEL);
-    text(16,152,"ESC CLOSE HELP - Q QUITS FROM CANVAS",ACCENT,PANEL);
+    for (u8 i=0;i<sizeof lines/sizeof lines[0];++i)
+        text(16,39+13*i,lines[i],INK,PANEL);
+    text(16,152,"ESC CLOSE   Q QUIT",ACCENT,PANEL);
 }
 static void paint_cell(u8 op) {
     u16 n=(u16)y*W+x;
@@ -603,6 +615,7 @@ void dispatch_key(u8 k) {
         if (k==KB_DELETE || (k=='u' && ctrl)) event=ZUI_FORM_CLEAR;
         else if (k=='\b') event=ZUI_FORM_BACKSPACE;
         else {
+            if (ctrl) return;
             if (numeric(field) && (k<'0' || k>'9')) return;
             event=ZUI_FORM_TYPE;
             if (k>='a' && k<='z' && (!!shift!=caps_lock)) k-='a'-'A';
@@ -640,9 +653,11 @@ void dispatch_key(u8 k) {
         }
         return;
     }
+    if (ctrl) return;
     if (k=='n') { start_action(NEW);return; }
     if (k=='o') { start_action(OPEN);return; }
-    if (k=='q' || k==KB_ESC) { start_action(QUIT);return; }
+    if (k=='q') { start_action(QUIT);return; }
+    if (k==KB_ESC) { held=0;return; }
     if (k==KB_F10) { menu_open(0);return; }
     if (k==KB_F1) { start_action(GUIDE);return; }
     if (!loaded) return;
@@ -678,20 +693,24 @@ static void flush_form(u8 input) {
     else if (blank && !was_blank) ++quiet;
     was_blank=blank;
     if (quiet<(shift ? 4 : 2)) return;
+    u8 show=mouse.visible;
     zui_mouse_hide(&mouse);
-    if (form_submit) { form_submit=0;apply_form(0);return; }
-    if (form_painted!=field) {
-        zui_text_form_draw_field(&editor_ui,&input_form,form_painted,0,1);
-        zui_text_form_draw_field(&editor_ui,&input_form,field,1,1);
-        form_dirty&=~((1<<form_painted)|(1<<field));
-        form_painted=field;
+    if (form_submit) { form_submit=0;apply_form(0); }
+    else {
+        if (form_painted!=field) {
+            zui_text_form_draw_field(&editor_ui,&input_form,form_painted,0,1);
+            zui_text_form_draw_field(&editor_ui,&input_form,field,1,1);
+            form_dirty&=~((1<<form_painted)|(1<<field));
+            form_painted=field;
+        }
+        for (u8 i=0;i<input_form.count;++i)
+            if (form_dirty & (1<<i)) zui_text_form_draw_field(&editor_ui,&input_form,i,i==field,0);
+        form_dirty=0;
     }
-    for (u8 i=0;i<input_form.count;++i)
-        if (form_dirty & (1<<i)) zui_text_form_draw_field(&editor_ui,&input_form,i,i==field,0);
-    form_dirty=0;
+    if (show && running && mode!=EXACT) zui_mouse_show(&mouse);
 }
 void poll(void) {
-    static u8 released,last;
+    static u8 released,last,changed_mode;
     u8 keys[32],input=0;
     u16 n;
     do {
@@ -702,19 +721,26 @@ void poll(void) {
             u8 k=keys[i];
             if (k==KB_RELEASED) { released=1;continue; }
             if (k==KB_NUMPAD_ENTER) k='\n';
-            if (k==KB_LEFT_SHIFT || k==KB_RIGHT_SHIFT) shift=!released;
-            else if (k==KB_LEFT_CTRL || k==KB_RIGHT_CTRL) ctrl=!released;
+            if (k==KB_LEFT_SHIFT || k==KB_RIGHT_SHIFT) {
+                u8 mask=k==KB_LEFT_SHIFT ? 1 : 2;
+                if (released) shift&=~mask;else shift|=mask;
+            } else if (k==KB_LEFT_CTRL || k==KB_RIGHT_CTRL) ctrl=!released;
             else if (k==KB_CAPS_LOCK) {
                 if (!released && !caps_down) caps_lock^=1;
                 caps_down=!released;
             } else if (released) {
                 if (k==last) last=0;
                 if (k==' ') held=0;
-            } else if ((mode!=FORM && k!='\n') || k!=last || k=='\b') {
+            } else if (k!=last || (!changed_mode && ((mode!=FORM && k!='\n') || k=='\b'))) {
+                u8 before=mode;
                 last=k;
                 zui_mouse_hide(&mouse);
-                if (mode==FORM && k==KB_NUMPAD_DOT) k='.';
+                if (mode==FORM) {
+                    if (k==KB_NUMPAD_DOT) k='.';
+                    else if (k>=KB_NUMPAD_0 && k<=KB_NUMPAD_9) k='0'+k-KB_NUMPAD_0;
+                }
                 dispatch_key(k);
+                changed_mode=mode!=before;
             }
             released=0;
         }
