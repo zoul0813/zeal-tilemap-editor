@@ -15,9 +15,10 @@ output=Path(__file__).resolve().parent/'out'/'package'
 output.mkdir(parents=True,exist_ok=True)
 volume=TF(Path(os.environ['ZEAL_TF_BASE']).read_bytes())
 folder=volume.mkdir(0,'ztme')
-names={'GUIDE.MD','README.txt','demo.ztme','demo.ztp','demo.zts','ztme.bin'}
+names={'GUIDE.MD','LICENSE','README.txt','demo.ztme','demo.ztp','demo.zts','ztme.bin'}
 with ZipFile(archive) as z:
     assert set(z.namelist())=={'ztme/'+name for name in names}
+    assert z.read('ztme/LICENSE')==(Path(__file__).resolve().parents[1]/'LICENSE').read_bytes()
     for name in sorted(names):
         volume.write(folder,name,z.read('ztme/'+name))
 (output/'scratch.tf').write_bytes(volume.data)

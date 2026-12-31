@@ -67,6 +67,7 @@ def main():
     guide = b'\n\n'.join(p for p in guide.split(b'\n\n')
                          if not (p.startswith(b'![') and p.endswith(b'](examples/editor.png)')))
     files={'ztme.bin':(ROOT/'bin/ztme.bin').read_bytes(),
+           'LICENSE':(ROOT/'LICENSE').read_bytes(),
            'GUIDE.MD':guide,
            'README.txt':(ROOT/'docs/QUICKSTART.txt').read_bytes()}
     for name, expected in demo().items():

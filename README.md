@@ -1,6 +1,6 @@
 # zeal-tilemap-editor
 
-Companion to [Zeal Sprite Editor](https://tmaster.local:13443/retro-lab/zeal-sprite-editor). See the [native format and file compatibility](docs/FORMAT.md).
+Companion to [Zeal Sprite Editor](https://github.com/zoul0813/zeal-sprite-editor). See the [native format and file compatibility](docs/FORMAT.md).
 
 ![The included two-layer demo map in Zeal Tilemap Editor on Zeal Native Emulator](examples/editor.png)
 
@@ -142,9 +142,13 @@ zde --no-tty deps install zui
 zde --no-tty cmake
 ```
 
-See the [Software Collection setup](https://tmaster.local:13443/retro-lab/zeal-ui-lib/src/docs/suite-build.md#software-collection-setup).
+See the [Software Collection setup](https://github.com/zoul0813/zeal-ui-lib/blob/main/docs/suite-build.md).
 ZDE sets `ZUI_PATH`; no manual path configuration is needed.
 
 The editor discovers `ZUI::Core` and `ZUI::SuiteTheme` through CMake.
 There is no source copy and no build-time dependency fetch. UI palette indices and
 bitmap display are separate from the serialized document and its palette.
+
+## License
+
+[Apache License 2.0](LICENSE).
