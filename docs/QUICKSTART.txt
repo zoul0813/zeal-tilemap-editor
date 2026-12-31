@@ -3,7 +3,7 @@ ZEAL TILEMAP EDITOR   /   ZealOS + Zeal Video Board
 1. Extract the ztme directory to the root of your TF card. If it
    already exists, preserve your files; use a new directory instead.
    No system files or ROM updates are required.
-2. In ZShell, type: cd T:/ztme
+2. In ZShell, change to the directory you chose, for example: cd T:/ztme
    Substitute your mounted TF drive letter if it is not T.
 3. Type: ./ztme.bin demo.ztme
    This opens a two-layer demo. Start without an argument for a blank
@@ -31,12 +31,13 @@ N: Enter a .zts path, optional .ztp (blank searches beside the .zts;
 F2: Save. A: Save As. Use .ztme for the editable two-layer file.
     Put it on the same drive as the linked assets. Asset references
     are relative to the map. Moving the tree together keeps links.
-Q/Esc: Quit from the canvas; unsaved changes require confirmation.
+Q: Quit; unsaved changes require confirmation.
+Esc: Cancel the current dialog or stroke.
 
 Background erase uses the fill tile (default 0). EDIT > BACKGROUND FILL
-sets it for future erases. Changing the fill
-setting does not repaint existing cells. Foreground erase removes
-occupancy; painting any tile, including 0 or 255, occupies a cell.
+sets it for future erases. Changing the fill does not repaint existing
+cells. Foreground erase removes occupancy; painting any tile, including
+0 or 255, occupies a cell.
 
 Raw .ztm import replaces the active layer with exactly width x height
 bytes. Foreground defaults to literal indices; enter 255 (or another
@@ -52,5 +53,4 @@ the staged new map. Copy the desired complete file to a NEW filename
 ending .ztme IN THE SAME FOLDER and open it to check it. Keep both
 copies until verified. A partially written .ztme may not open.
 
-Verified in the Zeal headless emulator. Physical hardware verification
-is separate.
+Tested in the Zeal headless emulator.

@@ -38,6 +38,26 @@ and measures dispatch-to-poll time and guard integrity. The rapid-key control
 queues a horizontal and vertical make together. Short stamps separate Space make
 and break without moving; held strokes move before break and check the next move.
 
+## Run the editor tests
+
+Build the editor using the [README](../README.md#install-and-build), then run the checks from the repository root.
+
+```sh
+zde exec sh -ec 'cc -std=c99 -Wall -Wextra -Werror -Isrc src/map.c src/paths.c tests/mapcheck.c -o /tmp/mapcheck && /tmp/mapcheck'
+python3 tests/editor.py --rocket /path/to/zeal-sprite-editor/examples
+python3 tests/suite.py
+python3 tests/space.py
+python3 tools/package.py zeal-tilemap-editor-tf.zip
+python3 tests/packagecheck.py zeal-tilemap-editor-tf.zip
+```
+
+Run the Python emulator tests with
+`zeal-stage`, `zeal-headless`, `$ZEAL_OS_ROM` and `$ZEAL_TF_BASE` available.
+Tests write only isolated copies under `tests/out/`. The pinned ZealOS SDK is
+`df2a2759cc7dc6c6debe999a23281cd1656bdf0e`, the VideoBoard SDK is
+`4583a669ac24d50c27762debad36dfaf1f097bf5`, and the tested emulator is
+zeal-headless 2.0.0-rc2.
+
 ## Keyboard platform observation
 
 The tested PS/2 path delivers Space make and break but delivers only the
@@ -51,7 +71,7 @@ To reproduce against the supplied ROM and zeal-headless 2.0.0-rc2 from the
 project directory:
 
 ```sh
-(cd tests/rawkeys && zde --no-tty cmake)
+(cd tests/rawkeys && zde cmake)
 work=$(mktemp -d)
 zeal-stage tests/rawkeys/bin/rawkeys.bin "$work/rom.img"
 cp "$ZEAL_TF_BASE" "$work/tf.img"
