@@ -184,26 +184,28 @@ void blit(u16 x, u8 y, const u8 *data) {
     } else if (overlaps_window(data,256)) bounced_blit(a,data);
     else blit_aligned(a,data);
 }
-// HL = offset, DE = length (nonzero), stack = ink. Seed and propagate.
+// HL = offset, DE = length (nonzero), stack = ink. Write without reading VRAM.
 static void fill_row(u16 off,u16 n,u8 ink) __naked {
     (void)off;(void)n;(void)ink;
     __asm
         set 7,h
         ld iy,#2
         add iy,sp
+        srl d
+        rr e
+        ld b,e
         ld a,0(iy)
+        // Enter halfway through the first pair when the width is odd.
+        jr nc,ztme_fill_pair
+        inc b
+        jr ztme_fill_tail
+    ztme_fill_pair:
         ld (hl),a
-        dec de
-        ld a,d
-        or e
-        jr z,ztme_fill_done
-        ld b,d
-        ld c,e
-        ld d,h
-        ld e,l
-        inc de
-        ldir
-    ztme_fill_done:
+        inc hl
+    ztme_fill_tail:
+        ld (hl),a
+        inc hl
+        djnz ztme_fill_pair
         pop hl
         inc sp
         jp (hl)
