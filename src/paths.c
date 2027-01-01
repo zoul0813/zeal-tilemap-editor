@@ -75,3 +75,7 @@ uint8_t path_suffix(const char *name,const char *ext) {
     while (*ext) if (upper(*name++)!=upper(*ext++)) return 0;
     return 1;
 }
+const char *path_stem_end(const char *leaf) {
+    const char *ext=strrchr(leaf,'.');
+    return ext && ext!=leaf ? ext : leaf+strlen(leaf);
+}

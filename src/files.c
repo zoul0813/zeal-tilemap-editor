@@ -205,7 +205,7 @@ static uint16_t stage_required(uint8_t page,const MapInfo *m) {
 }
 const char *files_open(const char *path,const char *art_override,const char *pal_override) {
     uint32_t size;
-    if (!absolute(path,dest) || !path_suffix(dest,".ztme")) return bad_path;
+    if (!absolute(path,dest)) return bad_path;
     if (!file_size(dest,&size)) return "CANNOT OPEN MAP";
     if (size>MAP_HEADER+2*MAP_PATH+7600) return "NATIVE MAP TOO LARGE";
     uint8_t page;
@@ -262,41 +262,44 @@ static uint8_t copy(const char *src,const char *dst,uint32_t len,uint8_t trunc) 
     fail|=close(out);
     return !fail && !len;
 }
-static void temporary_path(char *out,const char *path,char kind) {
-    strcpy(out,path);
-    out+=strlen(out);
-    out[-2]=kind;
-    out[-1]=0;
+static uint8_t temporary_paths(void) {
+    strcpy(art_next,dest);
+    char *leaf=strrchr(art_next,'/')+1;
+    uint8_t stem=path_stem_end(leaf)-art_next;
+    if (stem>MAP_PATH-5) return 0;
+    // A recovery file being edited needs its own pair of companions.
+    strcpy(art_next+stem,path_suffix(leaf,".ztt") || path_suffix(leaf,".ztb") ? ".zst" : ".ztt");
+    strcpy(pal_next,art_next);
+    pal_next[stem+3]='b';
+    return 1;
 }
 const char *files_save(const char *path) {
     uint32_t len,old=0;
-    if (!absolute(path,dest) || !path_suffix(dest,".ztme")) return bad_path;
+    if (!absolute(path,dest)) return bad_path;
     next=info;
     if (!path_relative(dest,art_name,next.art) || (*pal_name && !path_relative(dest,pal_name,next.pal)))
-        return "SAVE BESIDE ASSET DRIVE OR RELINK ASSETS";
+        return "SAVE ON ASSET DRIVE OR RELINK";
     if (!*pal_name) next.pal[0]=0;
-    temporary_path(art_next,dest,'t');
-    temporary_path(pal_next,dest,'b');
-    if (!absent(art_next) || !absent(pal_next)) return "KEEP OR MOVE EXISTING .ZTT/.ZTB FIRST";
+    if (!temporary_paths() || !absent(art_next) || !absent(pal_next)) return "CHECK RECOVERY PATHS";
     uint8_t exists=!absent(dest);
-    if (exists && (!file_size(dest,&old) || old>65536UL)) return "CANNOT BACK UP EXISTING DESTINATION";
+    if (exists && (!file_size(dest,&old) || old>65536UL)) return "CANNOT BACK UP MAP";
     zos_dev_t f=open(art_next,O_WRONLY|O_CREAT);
-    if (f<0) return "CANNOT STAGE SAVE AS .ZTT";
+    if (f<0) return "CANNOT STAGE SAVE";
     MapStream stream={&f,0,out_write};
     uint8_t ok=map_save(&stream,&document,&next);
     if (close(f) || !ok || !file_size(art_next,&len)) {
         rm(art_next);
-        return "STAGED SAVE FAILED - ORIGINAL UNCHANGED";
+        return "STAGE FAILED - MAP UNCHANGED";
     }
     if (exists && !copy(dest,pal_next,old,0)) {
         rm(pal_next);rm(art_next);
-        return "BACKUP FAILED - ORIGINAL UNCHANGED";
+        return "BACKUP FAILED - MAP UNCHANGED";
     }
-    if (!copy(art_next,dest,len,1)) return "SAVE FAILED - KEEP .ZTB OLD AND .ZTT NEW";
+    if (!copy(art_next,dest,len,1)) return "SAVE FAILED - KEEP RECOVERY FILES";
     strcpy(map_name,dest);info=next;dirty=0;
     ok=rm(art_next);
     if (exists) ok|=rm(pal_next);
-    return ok ? "SAVED - CHECK LEFTOVER .ZTB/.ZTT" : 0;
+    return ok ? "SAVED - CHECK RECOVERY FILES" : 0;
 }
 const char *files_import(const char *path,uint8_t layer,int16_t empty) {
     uint32_t bytes;

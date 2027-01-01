@@ -1,6 +1,7 @@
-# `.ztme` version 1
+# Native `ZTME` version 1
 
 All multibyte integers are little endian. There is no alignment padding.
+The `ZTME` signature identifies native maps regardless of filename extension.
 
 | Offset | Size | Meaning |
 | ---: | ---: | --- |
@@ -56,6 +57,6 @@ at 8bpp, or 824 at 4bpp, at full dimensions. Add the header and reference bytes.
   at 8bpp. Tile IDs start at 0. A 4bpp map uses one bank for both layers.
 - `.ztp`: 1–256 little-endian RGB565 words, overlaid on the default palette
   starting at index 0. Foreground pixel index 0 is transparent in composite.
-- `.ztm`: exactly `N` raw bytes per layer, no header, no palette-bank or
+- Raw `.ztm`: exactly `N` bytes per layer, no header, no palette-bank or
   occupancy bits. The optional byte marker only affects foreground import
   and export. The default export marker is 255; import is literal by default.

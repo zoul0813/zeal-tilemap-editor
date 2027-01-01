@@ -4,6 +4,7 @@
 #include "zeal_ui_form.h"
 #include <zvb_hardware.h>
 #include "files.h"
+#include "paths.h"
 #include <string.h>
 #include <zos_sys.h>
 #include <zos_keyboard.h>
@@ -268,10 +269,11 @@ enum { NEW, OPEN, SAVE_AS, RELINK, IMPORT, EXPORT, FILL, SHOW_BG, GRID, QUIT, SH
 static const char *const menu_items[]={"NEW","OPEN","SAVE AS","RELINK ART","IMPORT RAW LAYER",
     "EXPORT RAW PAIR","BACKGROUND FILL","SHOW BG","GRID","QUIT", "SHOW FG","SAVE","PENCIL","ERASER","PICK","BROWSE","EXACT PALETTE","HELP","PREVIOUS TILE","NEXT TILE"};
 static const char *new_labels[]={"TILESET .ZTS","PALETTE .ZTP - BLANK AUTO / - DEFAULT","WIDTH 1-80","HEIGHT 1-40","BPP 4 OR 8","BANK 0-15 (4BPP ONLY)"};
-static const char *open_labels[]={"MAP .ZTME","RELINK TILESET .ZTS - OPTIONAL","RELINK PALETTE .ZTP - BLANK AUTO / - DEFAULT"};
+static const char map_label[]="NATIVE MAP FILE";
+static const char *open_labels[]={map_label,"RELINK TILESET .ZTS - OPTIONAL","RELINK PALETTE .ZTP - BLANK AUTO / - DEFAULT"};
 static const char *raw_import[]={"LAYER .ZTM","FOREGROUND EMPTY BYTE - BLANK LITERAL"};
 static const char *raw_export[]={"NEW BACKGROUND .ZTM","NEW FOREGROUND .ZTM","FOREGROUND EMPTY BYTE - DEFAULT 255"};
-static const char *save_labels[]={"MAP .ZTME"};
+static const char *save_labels[]={map_label};
 static const char *relink_labels[]={"TILESET .ZTS","PALETTE .ZTP - BLANK AUTO / - DEFAULT"};
 static u8 action,picking_fill,shift,ctrl,question;
 static u8 form_dirty,form_painted,form_submit,caps_lock,caps_down;
@@ -341,9 +343,10 @@ static void form(void) {
 }
 static void default_exports(void) {
     if (!map_name[0]) return;
-    uint16_t n=strlen(map_name)-5;
-    const char *base=strrchr(map_name,'/');
-    if (n+8>=MAP_PATH || !base || n-(base-map_name+1)+7>16) return;
+    const char *leaf=strrchr(map_name,'/')+1;
+    const char *end=path_stem_end(leaf);
+    uint8_t n=end-map_name;
+    if (n>MAP_PATH-8 || end-leaf>9) return;
     memcpy(form_paths[0],map_name,n);memcpy(form_paths[1],map_name,n);
     strcpy(form_paths[0]+n,"-bg.ztm");strcpy(form_paths[1]+n,"-fg.ztm");
 }

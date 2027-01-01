@@ -85,14 +85,14 @@ for target in ('3','2','4'):
 s.key('ENTER',180_000_000);s.symbol('loaded',1);s.symbol('info',3,2,4,0);s.snap('new')
 s.key('F3');s.key('RIGHT');s.key('ENTER');s.symbol('brush',1,0)
 s.key('SPACE');s.key('RIGHT');s.key('TAB');s.key('SPACE');s.snap('paint')
-s.key('A');s.type('yard.ztme');s.key('ENTER',100_000_000);s.symbol('dirty',0);s.symbol('mode',0);s.snap('saved')
-s.key('O');s.type('yard.ztme');s.key('ENTER',180_000_000);s.symbol('mode',0);s.symbol('dirty',0)
+s.key('A');s.type('yard.ztm');s.key('ENTER',100_000_000);s.symbol('dirty',0);s.symbol('mode',0);s.snap('saved')
+s.key('O');s.type('yard.ztm');s.key('ENTER',180_000_000);s.symbol('mode',0);s.symbol('dirty',0)
 s.symbol('document',1,0,0,0,0,0)
 s.key('F10');s.key('RIGHT');s.key('DOWN')
 s.key('ENTER');s.symbol('mode',2);s.key('ENTER',100_000_000);s.symbol('mode',5);s.key('ENTER')
 s.send('tap Q','run 4000000');s.snap('shell')
 v=s.run()
-native=v.read('yard.ztme');assert native[:9]==b'ZTME\x01\x03\x02\x04\x00'
+native=v.read('yard.ztm');assert native[:9]==b'ZTME\x01\x03\x02\x04\x00'
 al,pl=native[11:13];assert native[26:26+al]==b'art/rocket.zts'
 assert native[26+al:26+al+pl]==b'art/rocket.ztp'
 assert v.read('yard-bg.ztm')==bytes([1,0,0,0,0,0]);assert v.read('yard-fg.ztm')==bytes([255,1,255,255,255,255])

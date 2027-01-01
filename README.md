@@ -33,6 +33,8 @@ Copy `bin/ztme.bin` and the [demo files](examples/) (`demo.ztme`, `demo.zts`, an
 ./ztme.bin demo.ztme
 ```
 
+On a FAT16 drive limited to 8.3 filenames, use `DEMO.ZTM` for `demo.ztme` and run `./ztme.bin DEMO.ZTM`. The tileset and palette already fit the 8.3 limit.
+
 Press **F3** to choose a brush, then **Space** to place it. Press **Tab** to switch between the background (BG) and foreground (FG) layers. Press **A** to save a copy of the demo. Launch without an argument to choose **New** or **Open**.
 
 ## Controls
@@ -77,13 +79,13 @@ inspect the original palette colors with the current layer visibility.
 
 ## Open maps and linked art
 
-Use **O** to open `.ztme`. Maps refer to tileset and palette paths relative to the map file. Keep the map and its linked art on the same drive. Preserve the relative paths; moving the map and its asset tree together preserves references. **A** (Save As) recalculates relative references for the new map location but does not copy assets.
+Use **O** to open an editable map. The editor validates the native `ZTME` header and map data regardless of the filename extension. Maps refer to tileset and palette paths relative to the map file. Keep the map and its linked art on the same drive. Preserve the relative paths; moving the map and its asset tree together preserves references. **A** (Save As) recalculates relative references for the new map location but does not copy assets.
 
 If art is missing or changed, use **F10 → Tiles → Relink Art** to provide replacement paths. Relinking checks that the tileset covers IDs used by the map; it does not remap IDs. To preserve how existing maps look, append tiles to a tileset. Inserting or reordering tiles changes the meaning of existing IDs. A 4bpp map uses one palette bank for both layers; the linked `.ztp` contains RGB565 colors.
 
 ## Raw `.ztm` interchange
 
-Raw `.ztm` stores exactly one byte per cell in row-major order (top-left first). It has no header, layer-occupancy bits or 4bpp palette-bank information. Treat it as an interchange format, not a replacement for editable `.ztme`.
+Raw `.ztm` stores exactly one byte per cell in row-major order (top-left first). It has no header, layer-occupancy bits or 4bpp palette-bank information. Use **Import Raw Layer** for these files. **Open** requires the native `ZTME` header, even when the filename ends in `.ztm`.
 
 - Import with **F10 → Edit → Import Raw Layer**. It replaces the selected layer and expects exactly width × height bytes. FG bytes are literal IDs by default; if the source uses an empty marker, set it explicitly in the form. BG import has no empty-marker semantics.
 - Export with **F10 → Edit → Export Raw Pair** and choose new filenames for the BG and FG outputs. Empty FG cells use marker **255** by default. Export does not change the native map or its dirty state.
@@ -92,7 +94,7 @@ Raw `.ztm` stores exactly one byte per cell in row-major order (top-left first).
 
 ## Save and recovery
 
-Native saving stages a new map and creates a backup before replacement; paired file operations are not atomic. Leave free space for temporary files. After an interrupted write, do not retry over the damaged file or delete recovery companions. In the same folder, `.ztb` contains the previous map and `.ztt` the staged new map. Copy the complete candidate you want to a **new `.ztme` filename in that folder**, open it, and verify dimensions, layers and links. Keep both companions until the recovered copy is confirmed; a partially written `.ztme` may not open. If one raw-export file reports a write failure, the other layer may already have been written: inspect outputs and use new filenames for another attempt.
+Native saving stages a new map and creates a backup before replacement; paired file operations are not atomic. Leave free space for temporary files. After an interrupted write, do not retry over the damaged file or delete recovery companions. In the same folder, `.ztb` contains the previous map and `.ztt` the staged new map. Saving directly to either recovery filename uses `.zsb` for the backup and `.zst` for the staged map. Copy the complete candidate you want to a **new native map filename in that folder**, open it, and verify dimensions, layers and links. Keep both companions until the recovered copy is confirmed. If one raw-export file reports a write failure, the other layer may already have been written: inspect outputs and use new filenames for another attempt.
 
 ## Test
 
