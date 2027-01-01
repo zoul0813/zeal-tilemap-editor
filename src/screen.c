@@ -31,7 +31,7 @@ static gfx_context gfx;
 // File I/O transfers must not cross a user page boundary.
 u8 work_pixels[512];
 static u16 art_ui_colors[256-BASE];
-u8 remap[256];
+u8 remap[256-BASE], bank_remap[16];
 
 static u8 overlaps_window(const void *data, u16 n) {
     u16 start=(u16)data;
@@ -249,11 +249,16 @@ void screen_colors(const u16 *rgb) {
 }
 void screen_palette(u8 exact) {
     u8 border=exact ? 0 : BASE;
-    for (u16 i=BASE;i<256;++i) remap[i]=exact ? i : ui_color_map[i-BASE];
+    for (u8 i=0;i<sizeof remap;++i) remap[i]=exact ? BASE+i : ui_color_map[i];
     /* The artwork colors below BASE are already installed in either mode. */
     bank_copy(PAL,VID_MEM_PALETTE_OFFSET+BASE*2,
               exact ? art_ui_colors : (void *)zui_dark_theme.rgb565,sizeof(art_ui_colors),1);
     bank_copy(FB+3, 16383, &border, 1, 1);
+}
+void screen_bank(u8 bank) {
+    u8 color=bank<<4;
+    for (u8 i=0;i<16;++i,++color)
+        bank_remap[i]=color<BASE ? color : remap[color-BASE];
 }
 void screen_init(void) {
     u16 *colors=(u16 *)work_pixels;
@@ -267,7 +272,6 @@ void screen_init(void) {
         colors[i] = ((u16)(n >> 5) * 31 / 7 << 11) |
                     ((u16)((n >> 2) & 7) * 63 / 7 << 5) | ((n & 3) * 31 / 3);
     }
-    for (u16 i=0;i<BASE;++i) remap[i]=i;
     screen_colors(colors);
     gfx_enable_screen(1);
 }

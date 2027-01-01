@@ -37,7 +37,7 @@ static void compose8(void) __naked {
         ld de,#_bg
         exx
         ld de,#_pixels
-        ld bc,#_remap
+        ld bc,#(_remap-BASE)
         xor a
     ztme_8_loop:
         .db 0x08 ; EX AF, AF alternate
@@ -50,10 +50,13 @@ static void compose8(void) __naked {
         inc hl
         inc de
         exx
+        cp #BASE
+        jr c,ztme_8_store
         ld l,a
         ld h,#0
         add hl,bc
         ld a,(hl)
+    ztme_8_store:
         ld (de),a
         inc de
         .db 0x08 ; EX AF, AF alternate
@@ -69,7 +72,7 @@ static void compose4(void) __naked {
         ld de,#_bg
         exx
         ld de,#_pixels
-        ld bc,#(_remap+80)
+        ld bc,#_bank_remap
         ld a,#128
     ztme_4_loop:
         .db 0x08 ; EX AF, AF alternate
@@ -180,6 +183,7 @@ static void canvas(void) {
 }
 static void redraw(void) {
     if (mode==EXACT) rect(0,0,320,200,0);
+    if (depth==4) screen_bank(5);
     canvas();
     if (mode==EXACT) return;
     rect(0,0,320,16,PANEL);

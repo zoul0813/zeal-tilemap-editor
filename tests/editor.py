@@ -35,9 +35,10 @@ class Scenario:
         self.send('press '+k,'until _dispatch_key 1500000',f'until _poll {cycles}',
                   'release '+k,settle,ready)
     def type(self,text):
+        shifted={':':'SEMICOLON','~':'GRAVE'}
         for c in text:
-            if c==':':
-                self.send('press SHIFT','run 350000');self.key('SEMICOLON');self.send('release SHIFT','run 350000','until _poll 1000000')
+            if c in shifted:
+                self.send('press SHIFT','run 350000');self.key(shifted[c]);self.send('release SHIFT','run 350000','until _poll 1000000')
             else: self.key({'/':'SLASH','.':'PERIOD','-':'MINUS',' ':'SPACE'}.get(c,c.upper()))
     def shell(self,text):
         for c in text:
@@ -85,17 +86,17 @@ for target in ('3','2','4'):
 s.key('ENTER',180_000_000);s.symbol('loaded',1);s.symbol('info',3,2,4,0);s.snap('new')
 s.key('F3');s.key('RIGHT');s.key('ENTER');s.symbol('brush',1,0)
 s.key('SPACE');s.key('RIGHT');s.key('TAB');s.key('SPACE');s.snap('paint')
-s.key('A');s.type('yard.ztm');s.key('ENTER',100_000_000);s.symbol('dirty',0);s.symbol('mode',0);s.snap('saved')
-s.key('O');s.type('yard.ztm');s.key('ENTER',180_000_000);s.symbol('mode',0);s.symbol('dirty',0)
+s.key('A');s.type('map~1.ztm');s.key('ENTER',100_000_000);s.symbol('dirty',0);s.symbol('mode',0);s.snap('saved')
+s.key('O');s.type('map~1.ztm');s.key('ENTER',180_000_000);s.symbol('mode',0);s.symbol('dirty',0)
 s.symbol('document',1,0,0,0,0,0)
 s.key('F10');s.key('RIGHT');s.key('DOWN')
 s.key('ENTER');s.symbol('mode',2);s.key('ENTER',100_000_000);s.symbol('mode',5);s.key('ENTER')
 s.send('tap Q','run 4000000');s.snap('shell')
 v=s.run()
-native=v.read('yard.ztm');assert native[:9]==b'ZTME\x01\x03\x02\x04\x00'
+native=v.read('map~1.ztm');assert native[:9]==b'ZTME\x01\x03\x02\x04\x00'
 al,pl=native[11:13];assert native[26:26+al]==b'art/rocket.zts'
 assert native[26+al:26+al+pl]==b'art/rocket.ztp'
-assert v.read('yard-bg.ztm')==bytes([1,0,0,0,0,0]);assert v.read('yard-fg.ztm')==bytes([255,1,255,255,255,255])
+assert v.read('map~1-bg.ztm')==bytes([1,0,0,0,0,0]);assert v.read('map~1-fg.ztm')==bytes([255,1,255,255,255,255])
 assert v.read('art/rocket.zts')==rocket_art and v.read('art/rocket.ztp')==rocket_pal
 print('Rocket 4bpp 3x2: shell → new → paint both layers → save → reopen → export pair; verified exact bytes and unchanged assets')
 

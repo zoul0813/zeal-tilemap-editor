@@ -1,5 +1,6 @@
 #include "suite_ui.h"
 #include "screen.h"
+#include "zeal_ui_keyboard.h"
 #include "zeal_ui_mouse.h"
 #include "zeal_ui_form.h"
 #include <zvb_hardware.h>
@@ -19,7 +20,6 @@ static u8 *render_pixels;
 #define W info.width
 #define H info.height
 static u8 *pixels;
-static const u8 *bank_colors;
 u8 x,y,left,top,layer,mode,held,grid;
 u8 visible=3,tool;
 static u8 feedback;
@@ -42,7 +42,7 @@ static void compose8(void) __naked {
         add hl,de
         exx
         ld de,(_pixels)
-        ld bc,#_remap
+        ld bc,#(_remap-BASE)
         ld a,#64
     ztme_8_loop:
         .db 0x08 ; EX AF, AF alternate
@@ -79,7 +79,7 @@ static void compose4(void) __naked {
         add hl,de
         exx
         ld de,(_pixels)
-        ld bc,(_bank_colors)
+        ld bc,#_bank_remap
         ld a,#32
     ztme_4_loop:
         .db 0x08 ; EX AF, AF alternate
@@ -249,7 +249,7 @@ static void redraw(void) {
     if (mode==EXACT) {
         rect(0,0,320,16,paper);rect(256,16,64,160,paper);rect(0,176,320,24,paper);
     } else if (!loaded) rect(256,16,64,160,paper);
-    bank_colors=remap+(u16)info.bank*16;
+    if (depth==4) screen_bank(info.bank);
     canvas();
     if (mode==EXACT) return;
     bar();
@@ -275,8 +275,9 @@ static const char *raw_import[]={"LAYER .ZTM","FOREGROUND EMPTY BYTE - BLANK LIT
 static const char *raw_export[]={"NEW BACKGROUND .ZTM","NEW FOREGROUND .ZTM","FOREGROUND EMPTY BYTE - DEFAULT 255"};
 static const char *save_labels[]={map_label};
 static const char *relink_labels[]={"TILESET .ZTS","PALETTE .ZTP - BLANK AUTO / - DEFAULT"};
-static u8 action,picking_fill,shift,ctrl,question;
-static u8 form_dirty,form_painted,form_submit,caps_lock,caps_down;
+static u8 action,picking_fill,question;
+static u8 form_dirty,form_painted,form_submit;
+static zui_keyboard keyboard;
 static u8 field;
 static zui_text_form input_form;
 static zui_text_field form_fields[6];
@@ -353,7 +354,7 @@ static void default_exports(void) {
 static void begin_action(void) {
     if (action==QUIT) { running=0;return; }
     mode=FORM;
-    field=shift=form_submit=0;
+    field=form_submit=0;
     memset(form_paths,0,sizeof(form_paths));memset(values,0,sizeof(values));
     if (action==NEW) {
         strcpy(values[0],"80");strcpy(values[1],"40");strcpy(values[2],"8");strcpy(values[3],"0");
@@ -612,18 +613,18 @@ void dispatch_key(u8 k) {
         if (form_submit) return;
         if (k=='\n') { form_submit=1;return; }
         if (k=='\t' || dy) {
-            field=(dy<0 || (k=='\t' && shift) ? field+input_form.count-1 : field+1)%input_form.count;
+            field=(dy<0 || (k=='\t' && (keyboard.modifiers & ZUI_KEY_SHIFT)) ? field+input_form.count-1 : field+1)%input_form.count;
             return;
         }
-        if (k==KB_DELETE || (k=='u' && ctrl)) event=ZUI_FORM_CLEAR;
+        if (k==KB_DELETE || (k=='u' && (keyboard.modifiers & ZUI_KEY_CTRL))) event=ZUI_FORM_CLEAR;
         else if (k=='\b') event=ZUI_FORM_BACKSPACE;
         else {
-            if (ctrl) return;
-            if (numeric(field) && (k<'0' || k>'9')) return;
+            if (keyboard.modifiers & ZUI_KEY_CTRL) return;
+            if (numeric(field)) {
+                k=zui_keyboard_keypad(k);
+                if (k<'0' || k>'9') return;
+            } else k=zui_keyboard_text(&keyboard,k);
             event=ZUI_FORM_TYPE;
-            if (k>='a' && k<='z' && (!!shift!=caps_lock)) k-='a'-'A';
-            else if (shift && k==';') k=':';
-            else if (shift && k=='-') k='_';
         }
         result=zui_text_form_edit(form_fields[field].text,form_fields[field].capacity,event,k);
         if (result==ZUI_FORM_FIELD_CHANGED) form_dirty|=1<<field;
@@ -656,7 +657,7 @@ void dispatch_key(u8 k) {
         }
         return;
     }
-    if (ctrl) return;
+    if (keyboard.modifiers & ZUI_KEY_CTRL) return;
     if (k=='n') { start_action(NEW);return; }
     if (k=='o') { start_action(OPEN);return; }
     if (k=='q') { start_action(QUIT);return; }
@@ -695,7 +696,7 @@ static void flush_form(u8 input) {
     if (input) quiet=0;
     else if (blank && !was_blank) ++quiet;
     was_blank=blank;
-    if (quiet<(shift ? 4 : 2)) return;
+    if (quiet<((keyboard.modifiers & ZUI_KEY_SHIFT) ? 4 : 2)) return;
     u8 show=mouse.visible;
     zui_mouse_hide(&mouse);
     if (form_submit) { form_submit=0;apply_form(0); }
@@ -713,7 +714,7 @@ static void flush_form(u8 input) {
     if (show && running && mode!=EXACT) zui_mouse_show(&mouse);
 }
 void poll(void) {
-    static u8 released,last,changed_mode;
+    static u8 last,changed_mode;
     u8 keys[32],input=0;
     u16 n;
     do {
@@ -721,31 +722,18 @@ void poll(void) {
         if (read(DEV_STDIN,keys,&n)) break;
         if (n) input=1;
         for (u8 i=0;i<n && running;++i) {
-            u8 k=keys[i];
-            if (k==KB_RELEASED) { released=1;continue; }
-            if (k==KB_NUMPAD_ENTER) k='\n';
-            if (k==KB_LEFT_SHIFT || k==KB_RIGHT_SHIFT) {
-                u8 mask=k==KB_LEFT_SHIFT ? 1 : 2;
-                if (released) shift&=~mask;else shift|=mask;
-            } else if (k==KB_LEFT_CTRL || k==KB_RIGHT_CTRL) ctrl=!released;
-            else if (k==KB_CAPS_LOCK) {
-                if (!released && !caps_down) caps_lock^=1;
-                caps_down=!released;
-            } else if (released) {
+            u8 k=zui_keyboard_feed(&keyboard,keys[i]);
+            if (!k) continue;
+            if (keyboard.released) {
                 if (k==last) last=0;
                 if (k==' ') held=0;
             } else if (k!=last || (!changed_mode && ((mode!=FORM && k!='\n') || k=='\b'))) {
                 u8 before=mode;
                 last=k;
                 zui_mouse_hide(&mouse);
-                if (mode==FORM) {
-                    if (k==KB_NUMPAD_DOT) k='.';
-                    else if (k>=KB_NUMPAD_0 && k<=KB_NUMPAD_9) k='0'+k-KB_NUMPAD_0;
-                }
                 dispatch_key(k);
                 changed_mode=mode!=before;
             }
-            released=0;
         }
     } while (n && running && mode == FORM);
     flush_form(input);
